@@ -1,19 +1,8 @@
-import { useState } from "react"
-import {
-  Activity,
-  Braces,
-  Database,
-  ExternalLink,
-  ListFilter,
-  Play,
-  Plus,
-  Search,
-  ShieldCheck,
-  Terminal,
-} from "lucide-react"
+import { useMemo, useState } from "react"
+import { ArrowUpRight, Play, Plus } from "lucide-react"
 import { api } from "../api/client"
 import { useAction, useResource } from "../api/hooks"
-import type { Rule, RuleResult, SearchResult } from "../types/api"
+import type { Row, Rule, RuleResult, SearchResult } from "../types/api"
 import {
   Badge,
   Diagnostic,
@@ -35,7 +24,7 @@ function IndexForm({ saved, cancel }: { saved: (message: string) => void; cancel
   const action = useAction()
   return (
     <form
-      className="index-form"
+      className="spl-index-form"
       onSubmit={(e) => {
         e.preventDefault()
         void action.run(async () => {
@@ -92,6 +81,29 @@ function addField(spl: string, field: string, value: string) {
   const base = limit ? spl.slice(0, limit.index) : spl
   return base.trimEnd() + " | search " + clause + (limit ? " " + limit[0].trim() : "")
 }
+
+// The REST summary lists only the most frequent values. Count distinct values in the returned events.
+function distinctFieldValues({ rows, field_summary }: SearchResult) {
+  const fields = new Map(Object.keys(field_summary).map((field) => [field, new Set<string>()]))
+  for (const row of rows) {
+    let raw: Row | undefined
+    if (typeof row._raw === "string" && row._raw.trimStart().startsWith("{")) {
+      try {
+        raw = JSON.parse(row._raw)
+      } catch {
+        // A plain-text event can also start with a brace.
+      }
+    }
+    for (const [field, unique] of fields) {
+      const value = row[field] == null || row[field] === "" ? raw?.[field] : row[field]
+      for (const item of Array.isArray(value) ? value : [value]) {
+        if (item != null && item !== "") unique.add(valueText(item))
+      }
+    }
+  }
+  return fields
+}
+
 function Histogram({ items, normalize }: { items: SearchResult["histogram"]; normalize?: () => void }) {
   const [point, setPoint] = useState<number | null>(null)
   const top = Math.max(1, ...items.map((i) => i.count))
@@ -105,18 +117,17 @@ function Histogram({ items, normalize }: { items: SearchResult["histogram"]; nor
   const step = (1000 * interval) / span
   const active = point === null ? undefined : items[point]
   return (
-    <div className="histogram">
+    <div className="spl-histogram">
       <div className="between">
-        <h3>
-          <Activity size={15} />
-          시간대별 이벤트
-        </h3>
-        <code aria-live="polite">{active ? utc(active.bucket) + " · " + active.count + "건" : "UTC"}</code>
+        <h3>시간대별 이벤트</h3>
+        <output className="spl-chart-readout mono" aria-live="polite">
+          {active ? utc(active.bucket) + " · " + active.count + "건" : "UTC"}
+        </output>
       </div>
       {items.length ? (
         <>
-          <div className="bars">
-            <div className="y-axis">
+          <div className="spl-plot">
+            <div className="spl-y-axis" aria-hidden="true">
               <code>{top}</code>
               <code>0</code>
             </div>
@@ -127,14 +138,22 @@ function Histogram({ items, normalize }: { items: SearchResult["histogram"]; nor
               preserveAspectRatio="none"
             >
               {[2, 39, 76].map((y) => (
-                <line key={y} x1="0" x2="1000" y1={y} y2={y} stroke="#30363d" strokeDasharray="3 3" />
+                <line
+                  key={y}
+                  x1="0"
+                  x2="1000"
+                  y1={y}
+                  y2={y}
+                  stroke="#e5e7eb"
+                  vectorEffect="non-scaling-stroke"
+                />
               ))}
               {items.map((item, i) => {
                 const height = (item.count / top) * 72
                 const label = utc(item.bucket) + " · " + item.count + "건"
                 return (
                   <g
-                    key={i}
+                    key={item.bucket}
                     role="button"
                     tabIndex={0}
                     aria-label={label}
@@ -156,7 +175,7 @@ function Histogram({ items, normalize }: { items: SearchResult["histogram"]; nor
                         width={step * 0.84}
                         height={height}
                         y={76 - height}
-                        fill={point === i ? "#8ab8fb" : "#2f81f7"}
+                        fill={point === i ? "#3b52d9" : "var(--brand)"}
                       />
                     </g>
                   </g>
@@ -164,7 +183,7 @@ function Histogram({ items, normalize }: { items: SearchResult["histogram"]; nor
               })}
             </svg>
           </div>
-          <div className="axis">
+          <div className="spl-time-axis">
             <code>{utc(items[0].bucket)}</code>
             <code>{utc(items[items.length - 1].bucket)}</code>
           </div>
@@ -190,48 +209,49 @@ function SearchResults({
   normalize?: () => void
 }) {
   const [tab, setTab] = useState<(typeof views)[number]>("Table")
+  const distinct = useMemo(() => distinctFieldValues(result), [result])
   return (
     <Panel
       title="검색 결과"
-      icon={<Search size={16} />}
       action={
-        <code>
+        <code className="spl-summary">
           {result.total_rows.toLocaleString()}행 · {result.execution_ms} ms
         </code>
       }
     >
       <Histogram items={result.histogram} normalize={normalize} />
       {result.truncated && (
-        <p className="notice">최대 행 수에 도달했습니다. 검색 조건을 좁히거나 최대 행 수를 늘리세요.</p>
+        <p className="spl-notice">최대 행 수에 도달했습니다. 검색 조건을 좁히거나 최대 행 수를 늘리세요.</p>
       )}
-      <div className="results-split">
-        <aside className="fields">
-          <h3>
-            <ListFilter size={15} />
-            필드 탐색기
-          </h3>
+      <div className="spl-results-split">
+        <aside className="spl-fields" aria-label="필드 탐색기">
+          <h3>필드 탐색기</h3>
           {Object.entries(result.field_summary).map(([field, values]) => (
             <details key={field} open>
               <summary>
                 <code>{field}</code>
-                <span className="counter">{values.length}</span>
+                <span className="counter" title={`검색 결과의 고유 값 수 · 상위 ${values.length}개 표시`}>
+                  {Math.max(distinct.get(field)?.size ?? 0, values.length)}
+                </span>
               </summary>
               {values.map((v, i) => (
                 <button key={i} title={field + "=" + v.value} onClick={() => append(field, v.value)}>
-                  <span>{v.value}</span>
-                  <code>{v.count}</code>
+                  <span className="spl-field-value">{v.value}</span>
+                  <span className="spl-field-count counter">{v.count}</span>
                 </button>
               ))}
             </details>
           ))}
           {!Object.keys(result.field_summary).length && <small>집계된 필드가 없습니다.</small>}
         </aside>
-        <div className="result-main">
-          <Tabs options={views} active={tab} select={setTab} />
+        <div className="spl-result-main">
+          <div className="spl-result-tabs">
+            <Tabs options={views} active={tab} select={setTab} />
+          </div>
           {tab === "Table" ? (
             <Rows rows={result.rows} fields={result.fields} />
           ) : tab === "Events (Raw)" ? (
-            <div className="raw-list">
+            <div className="spl-raw-list">
               {result.rows.map((r, i) => (
                 <details key={i}>
                   <summary>
@@ -247,14 +267,11 @@ function SearchResults({
             </div>
           ) : (
             <div className="padded stack">
-              <h3>
-                <Braces size={15} />
-                Splunk REST
-              </h3>
-              <code>{result.rest_endpoint}</code>
+              <h3>Splunk REST</h3>
+              <code className="spl-endpoint">{result.rest_endpoint}</code>
               <pre>{result.executed_spl}</pre>
-              <code>
-                {result.total_rows} rows · {result.execution_ms} ms
+              <code className="spl-summary">
+                {result.total_rows.toLocaleString()}행 · {result.execution_ms} ms
               </code>
             </div>
           )}
@@ -267,13 +284,13 @@ function SavedRule({ rule }: { rule: Rule }) {
   const action = useAction()
   const [result, setResult] = useState<RuleResult>()
   return (
-    <article className="saved-rule stack">
+    <article className="spl-saved-rule stack">
       <div className="between">
         <div className="tags">
           <strong className="mono">{rule.name}</strong>
-          <Badge>{rule.app}</Badge>
+          <Badge tone="tag">{rule.app}</Badge>
           {rule.disabled && <Badge tone="warn">비활성</Badge>}
-          {rule.is_scheduled && <Badge>예약 실행</Badge>}
+          <Badge tone="tag">{rule.is_scheduled ? "예약 실행" : "수동 실행"}</Badge>
         </div>
         <button
           disabled={action.busy}
@@ -291,7 +308,7 @@ function SavedRule({ rule }: { rule: Rule }) {
       <pre>{rule.search}</pre>
       <Diagnostic message={action.error} />
       {result && (
-        <div className="grade stack">
+        <div className="spl-rule-result stack">
           <strong>
             매칭 이벤트 <code>{result.hit_count}</code>건 · <code>{result.execution_ms} ms</code>
           </strong>
@@ -341,11 +358,15 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
       : undefined
   const h = health.data
   return (
-    <>
-      <Header section="Splunk SIEM" title="Splunk SIEM">
+    <div className="dh-container-wide spl-page">
+      <Header
+        section="Splunk SIEM"
+        title="Splunk SIEM"
+        subtitle="실시간 로컬 dfir-splunk REST 8089 검색 · 인덱스 관리 · dfir_base 탐지 룰 콘솔"
+      >
         <a className="button" href="http://localhost:8000" target="_blank" rel="noreferrer">
           Splunk Web :8000
-          <ExternalLink size={13} />
+          <ArrowUpRight aria-hidden="true" size={14} />
         </a>
         <Reload
           busy={health.loading || indexes.loading || rules.loading}
@@ -357,80 +378,86 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
         />
       </Header>
       <div className="stack large">
-        <section className="panel">
-          <div className="health-bar">
-            <h2>
-              <Activity size={16} />
-              {h?.server_name || "dfir-splunk"}
-            </h2>
-            <Badge tone={h ? (h.reachable ? "good" : "bad") : ""}>
-              {h ? (h.reachable ? "연결됨" : "Offline") : "조회 중"}
-            </Badge>
-            <span>
-              버전 <code>{h?.version ?? "—"}</code>
-            </span>
-            <span>
-              Splunkd <code>{h?.splunkd_health ?? "—"}</code>
-            </span>
-            <span>
-              KVStore <code>{h?.kvstore ?? "—"}</code>
-            </span>
+        <section className="panel" aria-label="Splunk 연결 및 인덱스">
+          <div className="spl-health-strip">
+            <div className="spl-server">
+              <i className="spl-live-dot" data-online={h?.reachable} aria-hidden="true" />
+              <h2>{h?.server_name || "dfir-splunk"}</h2>
+              <Badge tone={h ? (h.reachable ? "good" : "bad") : ""}>
+                {h ? (h.reachable ? "연결됨" : "Offline") : health.loading ? "조회 중" : "미확인"}
+              </Badge>
+            </div>
+            <dl className="spl-health-values">
+              <div>
+                <dt>버전</dt>
+                <dd>{h?.version ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Splunkd</dt>
+                <dd>{h?.splunkd_health ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>KVStore</dt>
+                <dd>{h?.kvstore ?? "—"}</dd>
+              </div>
+            </dl>
           </div>
           <Load resource={health} />
           <Diagnostic message={h?.error ?? ""} />
-          <div className="index-head">
-            <h3>
-              <Database size={15} />
-              인덱스
-            </h3>
-            <button onClick={() => setIndexForm(!indexForm)}>
-              <Plus size={13} />새 인덱스 생성
-            </button>
-          </div>
-          <Load resource={indexes} />
-          {indexForm && (
-            <IndexForm
-              cancel={() => setIndexForm(false)}
-              saved={(message) => {
-                setIndexForm(false)
-                setIndexMessage(message)
-                void indexes.reload()
-              }}
-            />
-          )}
-          {indexMessage && (
-            <p className="padded" role="status">
-              {indexMessage}
-            </p>
-          )}
-          <div className="index-chips">
-            {indexes.data?.map((i) => (
-              <button
-                key={i.name}
-                className={index === i.name ? "index-chip active" : "index-chip"}
-                onClick={() => {
-                  setIndex(i.name)
-                  setSpl("index=" + i.name + " | head 50")
-                  setTab("SPL 검색")
-                }}
-              >
-                <code>{i.name}</code>
-                <small>
-                  {i.total_event_count.toLocaleString()}건 · {i.current_db_size_mb.toLocaleString()} MB
-                </small>
+          <div className="spl-index-bar">
+            <div className="between">
+              <h3>인덱스</h3>
+              <button aria-expanded={indexForm} onClick={() => setIndexForm(!indexForm)}>
+                <Plus size={13} />새 인덱스 생성
               </button>
-            ))}
-            {indexes.data?.length === 0 && <small>등록된 인덱스가 없습니다.</small>}
+            </div>
+            <Load resource={indexes} />
+            {indexForm && (
+              <IndexForm
+                cancel={() => setIndexForm(false)}
+                saved={(message) => {
+                  setIndexForm(false)
+                  setIndexMessage(message)
+                  void indexes.reload()
+                }}
+              />
+            )}
+            {indexMessage && (
+              <p className="muted" role="status">
+                {indexMessage}
+              </p>
+            )}
+            <div className="spl-index-chips">
+              {indexes.data?.map((i) => (
+                <button
+                  key={i.name}
+                  className="spl-index-chip"
+                  aria-pressed={index === i.name}
+                  onClick={() => {
+                    setIndex(i.name)
+                    setSpl("index=" + i.name + " | head 50")
+                    setTab("SPL 검색")
+                  }}
+                >
+                  <code>{i.name}</code>
+                  <small>
+                    {i.total_event_count.toLocaleString()}건 · {i.current_db_size_mb.toLocaleString()} MB
+                  </small>
+                </button>
+              ))}
+              {indexes.data?.length === 0 && <small>등록된 인덱스가 없습니다.</small>}
+            </div>
           </div>
         </section>
-        <Tabs options={["SPL 검색", "저장된 탐지 룰"]} active={tab} select={setTab} />
+        <Tabs variant="pills" options={["SPL 검색", "저장된 탐지 룰"]} active={tab} select={setTab} />
         {tab === "SPL 검색" ? (
           <>
-            <Panel title="SPL 검색" icon={<Terminal size={16} />} action={<kbd>Ctrl + Enter</kbd>}>
+            <Panel title="SPL 검색">
               <div className="padded stack">
                 <textarea
                   aria-label="SPL 검색식"
-                  className="editor search-editor"
+                  className="spl-editor"
+                  aria-keyshortcuts="Control+Enter"
                   spellCheck={false}
                   rows={3}
                   value={spl}
@@ -442,7 +469,7 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
                     }
                   }}
                 />
-                <div className="search-controls">
+                <div className="spl-search-controls">
                   <div className="actions">
                     <label>
                       검색 기간
@@ -471,13 +498,12 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
                   <button className="primary" disabled={!spl.trim() || action.busy} onClick={run}>
                     <Play size={14} />
                     {action.busy ? "검색 중…" : "검색 실행"}
+                    <kbd aria-hidden="true">Ctrl ↵</kbd>
                   </button>
                 </div>
-                <div className="presets">
-                  <span>검색 예시</span>
-                  {presets.map(([label, suffix], i) => (
+                <div className="spl-presets" role="group" aria-label="검색 예시">
+                  {presets.map(([label, suffix]) => (
                     <button key={label} onClick={() => setSpl("index=" + index + suffix)}>
-                      {i === 0 ? index + " " : ""}
                       {label}
                     </button>
                   ))}
@@ -493,7 +519,7 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
                 append={(f, v) => setSpl((current) => addField(current, f, v))}
               />
             ) : (
-              <Panel title="검색 결과" icon={<Search size={16} />}>
+              <Panel title="검색 결과">
                 <Empty>검색을 실행하면 시간대별 이벤트와 필드가 표시됩니다.</Empty>
               </Panel>
             )}
@@ -501,7 +527,6 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
         ) : (
           <Panel
             title="저장된 탐지 룰"
-            icon={<ShieldCheck size={16} />}
             action={
               <button onClick={() => setSaveRule(true)}>
                 <Plus size={14} />새 탐지 룰 저장
@@ -531,6 +556,6 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
           </Panel>
         )}
       </div>
-    </>
+    </div>
   )
 }

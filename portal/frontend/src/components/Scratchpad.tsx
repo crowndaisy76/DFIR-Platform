@@ -74,7 +74,7 @@ export function Scratchpad({ id, initial }: { id: string; initial: string }) {
     }
   }, [id])
   return (
-    <div className="padded stack">
+    <div className="scratchpad padded stack">
       <textarea
         aria-label="분석 메모"
         rows={6}
@@ -91,7 +91,10 @@ export function Scratchpad({ id, initial }: { id: string; initial: string }) {
         }}
       />
       <div className="between">
-        <small role="status">{status}</small>
+        <small role="status" className="scratch-status">
+          <i className={"dot " + (status === "저장됨" ? "good" : "")} />
+          {status}
+        </small>
         <button onClick={() => void save()} disabled={status === "저장 중…"}>
           <Save size={13} />
           메모 저장

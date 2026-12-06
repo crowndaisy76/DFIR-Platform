@@ -1,19 +1,5 @@
 import { useCallback, useState } from "react"
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  BookOpen,
-  ChevronRight,
-  ClipboardList,
-  ExternalLink,
-  FileBox,
-  FolderOpen,
-  HardDrive,
-  ListFilter,
-  Search,
-  Server,
-  Terminal,
-} from "lucide-react"
+import { ArrowLeft, ArrowUpRight, ChevronRight, ExternalLink, RotateCcw, Search } from "lucide-react"
 import Markdown, { RuleType } from "markdown-to-jsx"
 import { api } from "../api/client"
 import { useResource } from "../api/hooks"
@@ -32,6 +18,7 @@ import {
   Reload,
   Tabs,
   TechnicalText,
+  TierShield,
 } from "../components/UI"
 import { CaseVMControl } from "../components/VMControl"
 import { Scratchpad } from "../components/Scratchpad"
@@ -56,180 +43,419 @@ function ModesList({ modes }: { modes: Modes }) {
     </div>
   )
 }
-function ProgressCell({ n, total }: { n: number; total: number }) {
+function caseProgress(c: CaseSummary) {
+  return {
+    done: c.checkpoints_solved + c.detection_rules_passed,
+    total: c.checkpoints_total + c.detection_rules_total,
+  }
+}
+function fraction(done: number, total: number) {
+  return total > 0 ? done / total : 0
+}
+function completion(c: CaseSummary) {
+  const { done, total } = caseProgress(c)
+  return fraction(done, total)
+}
+const caseHref = (id: string) => "#/cases/" + encodeURIComponent(id)
+const levelOrder: Record<string, number> = { beginner: 1, intermediate: 2, advanced: 3 }
+const quickFilters = ["전체", "입문용 (초급)", "Live VM 포함", "Splunk SIEM 포함", "MOCKUP"] as const
+type QuickFilter = (typeof quickFilters)[number]
+function matchesQuick(c: CaseSummary, filter: QuickFilter) {
+  switch (filter) {
+    case "입문용 (초급)":
+      return c.difficulty === "beginner"
+    case "Live VM 포함":
+      return c.delivery_modes.live_vm_instance
+    case "Splunk SIEM 포함":
+      return c.delivery_modes.live_splunk
+    case "MOCKUP":
+      return c.is_mockup
+    default:
+      return true
+  }
+}
+const orders = ["최신순", "난이도순", "진행률순"] as const
+function compareCases(a: CaseSummary, b: CaseSummary, order: (typeof orders)[number]) {
+  let difference = 0
+  if (order === "난이도순") difference = (levelOrder[a.difficulty] ?? 4) - (levelOrder[b.difficulty] ?? 4)
+  if (order === "진행률순") difference = completion(b) - completion(a)
+  return difference || b.created_at.localeCompare(a.created_at) || a.case_id.localeCompare(b.case_id)
+}
+function FilterPill({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   return (
-    <span className="progress-cell">
-      <code>
-        {n} <span className="muted">/ {total}</span>
-      </code>
-      <Meter current={n} total={total} />
-    </span>
+    <button type="button" className="filter-pill" aria-pressed={selected} onClick={onClick}>
+      {label}
+    </button>
   )
 }
-const status = (c: CaseSummary) => {
-  const total = c.checkpoints_total + c.detection_rules_total
-  const done = c.checkpoints_solved + c.detection_rules_passed
-  return total && total === done ? "완료" : done > 0 ? "진행 중" : "미시작"
+function CaseTags({ c }: { c: CaseSummary }) {
+  return (
+    <div className="tags">
+      {[c.track, ...c.target_oses].map((tag) => (
+        <span className="dh-tag" key={tag}>
+          {tag.toLowerCase()}
+        </span>
+      ))}
+    </div>
+  )
 }
+function ChallengeTable({ cases }: { cases: CaseSummary[] }) {
+  return (
+    <div className="table-scroll">
+      <table className="case-table">
+        <thead>
+          <tr>
+            {["사건 정보", "분야 · OS", "진행 현황", "실행 환경"].map((title) => (
+              <th key={title}>{title}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {cases.map((c) => {
+            const { done, total } = caseProgress(c)
+            return (
+              <tr
+                key={c.case_id}
+                onClick={(e) => {
+                  if (!(e.target as Element).closest("a")) location.hash = caseHref(c.case_id)
+                }}
+              >
+                <td>
+                  <div className="challenge-info">
+                    <TierShield difficulty={c.difficulty} />
+                    <div>
+                      <a className="challenge-title" href={caseHref(c.case_id)}>
+                        {cleanTitle(c.title)}
+                      </a>
+                      <div className="case-byline">
+                        <code>{c.case_id}</code>
+                        {c.is_mockup && <Badge tone="warn">MOCKUP</Badge>}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <CaseTags c={c} />
+                </td>
+                <td>
+                  <div className="row-progress">
+                    <span>
+                      체크포인트 {c.checkpoints_solved}/{c.checkpoints_total} · 룰 {c.detection_rules_passed}/
+                      {c.detection_rules_total}
+                    </span>
+                    <Meter current={done} total={total} />
+                  </div>
+                </td>
+                <td>
+                  <div className="delivery-cell">
+                    <ModesList modes={c.delivery_modes} />
+                    <ChevronRight size={14} />
+                  </div>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+function Dashboard({ cases }: { cases: CaseSummary[] }) {
+  return (
+    <div className="stack large">
+      <div className="workflow-banner">
+        <div>
+          <h1>침해사고 분석 대시보드</h1>
+          <p>Offline 증거에서 찾은 흔적을 Live VM에서 확인하고, Splunk 탐지 룰로 검증하세요.</p>
+        </div>
+        <a className="button primary" href="#/splunk">
+          Splunk SIEM 열기 <ChevronRight size={14} />
+        </a>
+      </div>
+      <section>
+        <h2 className="card-list-title">분석할 사건</h2>
+        <div className="challenge-cards">
+          {cases.map((c) => {
+            const { done, total } = caseProgress(c)
+            return (
+              <a className="dh-card challenge-card" href={caseHref(c.case_id)} key={c.case_id}>
+                <div className="challenge-info">
+                  <TierShield difficulty={c.difficulty} />
+                  <strong>{cleanTitle(c.title)}</strong>
+                </div>
+                <div className="between">
+                  <CaseTags c={c} />
+                  <span className="card-score">
+                    진행 {done}/{total}
+                  </span>
+                </div>
+              </a>
+            )
+          })}
+        </div>
+      </section>
+    </div>
+  )
+}
+function CatalogSidebar({ cases }: { cases?: CaseSummary[] }) {
+  const all = cases ?? []
+  const tracks = [...new Set(["enterprise-ir", "digital-forensics", ...all.map((c) => c.track)])]
+  const sum = (
+    field: "checkpoints_solved" | "checkpoints_total" | "detection_rules_passed" | "detection_rules_total",
+  ) => all.reduce((n, c) => n + c[field], 0)
+  const checkpoints = sum("checkpoints_solved")
+  const rules = sum("detection_rules_passed")
+  const ruleTotal = sum("detection_rules_total")
+  const progress = tracks.map((track) => {
+    const group = all.filter((c) => c.track === track)
+    return {
+      label: trackName(track),
+      done: group.filter((c) => completion(c) === 1).length,
+      total: group.length,
+    }
+  })
+  progress.push({ label: "Detection Rules", done: rules, total: ruleTotal })
+  const percent = Math.round(100 * fraction(checkpoints + rules, sum("checkpoints_total") + ruleTotal))
+  return (
+    <aside className="catalog-sidebar">
+      <section className="lab-note">
+        <p>로컬 VMware 복제본(Linked Clone)과 Docker의 Splunk를 연결해 사건을 조사할 수 있습니다.</p>
+        <a className="text-link" href="#/lab">
+          랩 인프라 및 OS 이미지 보기 <ChevronRight size={14} />
+        </a>
+      </section>
+      <section className="dh-card sidebar-card">
+        <h2>진행 현황</h2>
+        <div className="track-progress">
+          {progress.map(({ label, done, total }) => (
+            <div key={label}>
+              <span>{label}</span>
+              <Meter current={done} total={total} />
+              <span className="track-count">{cases ? done + "/" + total : "—"}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="dh-card sidebar-card">
+        <h2>분석 분포</h2>
+        <div className="distribution-metrics">
+          <div>
+            <span>체크포인트</span>
+            <strong>{cases ? checkpoints : "—"}</strong>
+          </div>
+          <div>
+            <span>탐지 룰 PASS</span>
+            <strong>{cases ? rules : "—"}</strong>
+          </div>
+        </div>
+        <figure className="progress-ring">
+          <svg
+            viewBox="0 0 120 120"
+            role="img"
+            aria-label={"전체 진행률 " + (cases ? percent + "%" : "미확인")}
+          >
+            <circle cx="60" cy="60" r="51" fill="none" stroke="var(--bg-tag)" strokeWidth="9" />
+            {percent > 0 && (
+              <circle
+                cx="60"
+                cy="60"
+                r="51"
+                fill="none"
+                stroke="var(--brand)"
+                strokeWidth="9"
+                pathLength="100"
+                strokeDasharray={percent + " 100"}
+                transform="rotate(-90 60 60)"
+              />
+            )}
+            <text x="60" y="60" dominantBaseline="central" textAnchor="middle">
+              {cases ? percent + "%" : "—"}
+            </text>
+          </svg>
+          <figcaption>전체 진행률</figcaption>
+        </figure>
+      </section>
+    </aside>
+  )
+}
+const catalogTabs = ["문제 탐색", "대시보드"] as const
 export function Cases() {
   const cases = useResource(api.cases)
+  const [tab, setTab] = useState<(typeof catalogTabs)[number]>(catalogTabs[0])
+  const [quick, setQuick] = useState<QuickFilter>("전체")
   const [query, setQuery] = useState("")
   const [track, setTrack] = useState("")
   const [modes, setModes] = useState<(keyof Modes)[]>([])
-  const [stage, setStage] = useState("전체 사건")
   const [os, setOs] = useState("")
+  const [order, setOrder] = useState<(typeof orders)[number]>("최신순")
+  const [unsolved, setUnsolved] = useState(true)
+  const [solved, setSolved] = useState(true)
+  const [stage, setStage] = useState("")
   const all = cases.data ?? []
-  const filtered = all.filter(
-    (c) =>
-      (!track || c.track === track) &&
-      (!os || c.target_oses.includes(os)) &&
-      (!modes.length || modes.some((k) => c.delivery_modes[k])) &&
-      (stage === "전체 사건" || stage === status(c)) &&
-      (c.case_id + " " + c.title).toLowerCase().includes(query.trim().toLowerCase()),
-  )
-  const reset = () => {
+  const filtered = all
+    .filter((c) => {
+      const { done, total } = caseProgress(c)
+      const complete = total > 0 && done === total
+      const includeStage = complete ? solved : unsolved && (!stage || stage === (done ? "진행 중" : "미시작"))
+      return (
+        includeStage &&
+        matchesQuick(c, quick) &&
+        (!track || c.track === track) &&
+        (!os || c.target_oses.includes(os)) &&
+        (!modes.length || modes.some((k) => c.delivery_modes[k])) &&
+        (c.case_id + " " + c.title).toLowerCase().includes(query.trim().toLowerCase())
+      )
+    })
+    .sort((a, b) => compareCases(a, b, order))
+  function reset() {
+    setQuick("전체")
     setQuery("")
     setTrack("")
     setModes([])
     setOs("")
-    setStage("전체 사건")
+    setOrder("최신순")
+    setUnsolved(true)
+    setSolved(true)
+    setStage("")
   }
+  const catalog = tab === catalogTabs[0]
   return (
-    <>
-      <Header section="Cases" title="사건 목록">
-        <Reload onClick={cases.reload} busy={cases.loading} />
-      </Header>
-      <div className="catalog-layout">
-        <aside className="panel filters">
-          <div className="panel-head">
-            <h2>
-              <ListFilter size={16} />
-              사건 필터
-            </h2>
-          </div>
-          <fieldset>
-            <legend>조사 트랙</legend>
-            {["", ...new Set(all.map((c) => c.track))].map((t) => (
-              <button
-                key={t}
-                aria-pressed={track === t}
-                className={track === t ? "filter active" : "filter"}
-                onClick={() => setTrack(t)}
-              >
-                <span>{t ? trackName(t) : "모든 트랙"}</span>
-                <code>{cases.data ? all.filter((c) => !t || c.track === t).length : "—"}</code>
-              </button>
-            ))}
-          </fieldset>
-          <fieldset>
-            <legend>실행 방식</legend>
-            {modeLabels.map(([k, l]) => (
-              <label key={k} className="check-row">
-                <input
-                  type="checkbox"
-                  checked={modes.includes(k)}
-                  onChange={(e) => setModes(e.target.checked ? [...modes, k] : modes.filter((m) => m !== k))}
-                />
-                {l}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset>
-            <legend>대상 OS</legend>
-            <select aria-label="대상 OS" value={os} onChange={(e) => setOs(e.target.value)}>
-              <option value="">모든 OS</option>
-              {[...new Set(all.flatMap((c) => c.target_oses))].map((v) => (
-                <option key={v}>{v}</option>
+    <div className="dh-container catalog-layout">
+      <div className="catalog-main">
+        <div className="catalog-nav between">
+          <Tabs options={catalogTabs} active={tab} select={setTab} variant="pills" />
+          <Reload onClick={cases.reload} busy={cases.loading} />
+        </div>
+        <Load resource={cases} />
+        {catalog ? (
+          <>
+            <Header
+              title="사건을 선택하고, 실제 증거와 Splunk로 침해사고를 분석하세요!"
+              subtitle="분야와 실행 환경을 골라 내게 맞는 사건을 찾아보세요."
+            />
+            <div className="catalog-quick tags" role="group" aria-label="빠른 필터">
+              {quickFilters.map((q) => (
+                <FilterPill key={q} label={q} selected={quick === q} onClick={() => setQuick(q)} />
               ))}
-            </select>
-          </fieldset>
-          <button className="link-button" onClick={reset}>
-            필터 초기화
-          </button>
-        </aside>
-        <section className="panel case-register">
-          <header className="panel-head">
-            <h2>
-              <FolderOpen size={17} />
-              사건 대장 <span className="counter">{cases.data ? all.length : "—"}</span>
-            </h2>
-            <label className="search-box">
-              <Search size={14} />
+            </div>
+            <label className="catalog-search">
+              <Search size={17} aria-hidden="true" />
               <input
+                type="search"
                 aria-label="사건 검색"
-                placeholder="사건 ID 또는 제목 검색"
+                placeholder="찾고 싶은 사건 ID 또는 제목을 검색하세요."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>
-          </header>
-          <Tabs options={["전체 사건", "미시작", "진행 중", "완료"]} active={stage} select={setStage} />
-          <Load resource={cases} />
-          <div className="table-scroll">
-            <table className="case-table">
-              <thead>
-                <tr>
-                  {["Case ID", "사건명", "트랙 / OS", "난이도", "실행 방식", "체크포인트", "탐지 룰", ""].map(
-                    (t) => (
-                      <th key={t}>{t}</th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((c) => (
-                  <tr
-                    key={c.case_id}
-                    onClick={() => {
-                      location.hash = "/cases/" + encodeURIComponent(c.case_id)
-                    }}
-                  >
-                    <td>
-                      <a className="mono" href={"#/cases/" + encodeURIComponent(c.case_id)}>
-                        {c.case_id}
-                      </a>
-                    </td>
-                    <td>
-                      {c.is_mockup && <Badge tone="warn">MOCKUP</Badge>}
-                      <strong>{cleanTitle(c.title)}</strong>
-                    </td>
-                    <td>
-                      {trackName(c.track)}
-                      <small>{c.target_oses.join(", ") || "—"}</small>
-                    </td>
-                    <td>{difficulty(c.difficulty)}</td>
-                    <td>
-                      <ModesList modes={c.delivery_modes} />
-                    </td>
-                    <td>
-                      <ProgressCell n={c.checkpoints_solved} total={c.checkpoints_total} />
-                    </td>
-                    <td>
-                      <ProgressCell n={c.detection_rules_passed} total={c.detection_rules_total} />
-                    </td>
-                    <td>
-                      <ChevronRight size={14} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!filtered.length && !cases.loading && (
-            <Empty>
-              {cases.error
-                ? "서버 연결 후 사건 목록을 확인할 수 있습니다."
-                : all.length
-                  ? "선택한 조건에 맞는 사건이 없습니다."
-                  : "등록된 사건이 없습니다."}
-            </Empty>
-          )}
-          <div className="table-foot">
-            표시된 사건 <code>{cases.data ? filtered.length : "—"}</code>
-          </div>
-        </section>
+            <div className="filter-matrix">
+              <div role="group" aria-label="분야">
+                <span>분야</span>
+                <div className="tags">
+                  {["", ...new Set(all.map((c) => c.track))].map((t) => (
+                    <FilterPill
+                      key={t}
+                      label={t ? trackName(t) : "전체"}
+                      selected={t === track}
+                      onClick={() => setTrack(t)}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div role="group" aria-label="실행 방식">
+                <span>실행 방식</span>
+                <div className="tags">
+                  {modeLabels.map(([k, label]) => (
+                    <FilterPill
+                      key={k}
+                      label={label}
+                      selected={modes.includes(k)}
+                      onClick={() =>
+                        setModes((prev) => (prev.includes(k) ? prev.filter((m) => m !== k) : [...prev, k]))
+                      }
+                    />
+                  ))}
+                  <button className="filter-reset" onClick={reset}>
+                    <RotateCcw size={13} />
+                    다시 선택하기
+                  </button>
+                </div>
+              </div>
+              <div role="group" aria-label="대상 OS">
+                <span>대상 OS</span>
+                <div className="tags">
+                  {["", ...new Set(all.flatMap((c) => c.target_oses))].map((s) => (
+                    <FilterPill key={s} label={s || "전체"} selected={s === os} onClick={() => setOs(s)} />
+                  ))}
+                </div>
+              </div>
+              <div role="group" aria-label="정렬">
+                <span>정렬</span>
+                <div className="sort-options">
+                  {orders.map((s) => (
+                    <label className="check-row" key={s}>
+                      <input
+                        type="radio"
+                        name="catalog-sort"
+                        checked={order === s}
+                        onChange={() => setOrder(s)}
+                      />
+                      {s}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="catalog-results">
+              <p role="status">
+                {cases.data ? (
+                  <>
+                    총 <strong>{filtered.length}</strong>개의 사건이 있습니다.
+                  </>
+                ) : cases.error ? (
+                  "사건 수를 확인할 수 없습니다."
+                ) : (
+                  "사건 수 확인 중"
+                )}
+              </p>
+              <div className="status-options">
+                <label className="check-row">
+                  <input type="checkbox" checked={unsolved} onChange={(e) => setUnsolved(e.target.checked)} />
+                  미해결 사건
+                </label>
+                <label className="check-row">
+                  <input type="checkbox" checked={solved} onChange={(e) => setSolved(e.target.checked)} />
+                  완료한 사건
+                </label>
+                <select
+                  aria-label="미해결 사건 진행 상태"
+                  value={stage}
+                  disabled={!unsolved}
+                  onChange={(e) => setStage(e.target.value)}
+                >
+                  <option value="">미해결 전체</option>
+                  <option>미시작</option>
+                  <option>진행 중</option>
+                </select>
+              </div>
+            </div>
+            <ChallengeTable cases={filtered} />
+          </>
+        ) : (
+          <Dashboard cases={[...all].sort((a, b) => compareCases(a, b, "최신순"))} />
+        )}
+        {!cases.loading && !(catalog ? filtered : all).length && (
+          <Empty>
+            {cases.error
+              ? "서버 연결 후 사건 목록을 확인할 수 있습니다."
+              : all.length
+                ? "선택한 조건에 맞는 사건이 없습니다."
+                : "등록된 사건이 없습니다."}
+          </Empty>
+        )}
       </div>
-    </>
+      <CatalogSidebar cases={cases.data} />
+    </div>
   )
 }
 const tabs = ["티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "AI 벤치마크"] as const
@@ -244,7 +470,7 @@ export function Workspace({ id }: { id: string }) {
   const c = detail.data
   const index = c?.manifest.live_environment?.splunk?.index
   return (
-    <>
+    <div className="dh-container">
       <a href="#/cases" className="back-link">
         <ArrowLeft size={14} />
         사건 목록
@@ -254,6 +480,7 @@ export function Workspace({ id }: { id: string }) {
         <>
           <div className="case-heading">
             <div className="tags">
+              <TierShield difficulty={c.manifest.difficulty} />
               <code className="case-id">{id}</code>
               {c.is_mockup && <Badge tone="warn">MOCKUP</Badge>}
               <Badge>{difficulty(c.manifest.difficulty)}</Badge>
@@ -289,15 +516,18 @@ export function Workspace({ id }: { id: string }) {
               )}
             </div>
             <aside className="rail">
-              <Panel title="VM 인스턴스" icon={<Server size={16} />}>
+              <Panel title="VM 인스턴스">
                 <CaseVMControl key={id} vms={c.manifest.live_environment?.vm_instances ?? []} />
               </Panel>
-              <Panel title="Splunk 바로가기" icon={<Terminal size={16} />}>
+              <Panel title="Splunk 바로가기">
                 <div className="padded stack">
                   {index ? (
                     <>
                       <code className="code-preview">index={index} | head 50</code>
-                      <a className="button primary" href={"#/splunk?index=" + encodeURIComponent(index)}>
+                      <a
+                        className="button outline-brand"
+                        href={"#/splunk?index=" + encodeURIComponent(index)}
+                      >
                         SPL 검색 열기
                         <ArrowUpRight size={14} />
                       </a>
@@ -310,18 +540,18 @@ export function Workspace({ id }: { id: string }) {
                   </a>
                 </div>
               </Panel>
-              <Panel title="분석 메모" icon={<ClipboardList size={16} />}>
+              <Panel title="분석 메모">
                 <Scratchpad id={id} initial={c.notes} />
               </Panel>
             </aside>
           </div>
         </>
       )}
-    </>
+    </div>
   )
 }
 function toolsForArtifact(a: Artifact, tools: string[]) {
-  if (a.recommended_tools?.length) return a.recommended_tools.join(" · ")
+  if (a.recommended_tools?.length) return a.recommended_tools
   const names: Record<string, RegExp> = {
     splunk_export: /splunk/i,
     disk_image: /ftk|autopsy|hxd/i,
@@ -333,17 +563,13 @@ function toolsForArtifact(a: Artifact, tools: string[]) {
     mobile_backup: /sqlite|autopsy/i,
   }
   const matches = tools.filter((name) => names[a.type]?.test(name))
-  return matches.length ? matches.join(" · ") : "개별 도구 미지정"
+  return matches.length ? matches : ["개별 도구 미지정"]
 }
 function Ticket({ c }: { c: CaseDetail }) {
   const manifest = c.manifest
   return (
     <div className="stack">
-      <Panel
-        title="조사 티켓"
-        icon={<BookOpen size={16} />}
-        action={<code className="muted">ticket.md</code>}
-      >
+      <Panel title="조사 티켓" action={<code className="muted">ticket.md</code>}>
         <article className="markdown">
           <Markdown
             options={{
@@ -375,7 +601,6 @@ function Ticket({ c }: { c: CaseDetail }) {
       </Panel>
       <Panel
         title="Chain of Custody"
-        icon={<FileBox size={16} />}
         action={<span className="counter">{manifest.evidence_artifacts.length}</span>}
       >
         {!manifest.evidence_artifacts.length ? (
@@ -410,7 +635,13 @@ function Ticket({ c }: { c: CaseDetail }) {
                     </td>
                     <td>
                       <code className="break-path">{a.storage.warm_path || "—"}</code>
-                      <small>{toolsForArtifact(a, manifest.tools_used)}</small>
+                      <div className="tags">
+                        {toolsForArtifact(a, manifest.tools_used).map((tool) => (
+                          <Badge key={tool} tone="tag">
+                            {tool}
+                          </Badge>
+                        ))}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -419,7 +650,6 @@ function Ticket({ c }: { c: CaseDetail }) {
           </div>
         )}
         <div className="mitre">
-          <HardDrive size={14} />
           <strong>사건 분석 도구</strong>
           {manifest.tools_used.map((t) => (
             <Badge key={t}>{t}</Badge>

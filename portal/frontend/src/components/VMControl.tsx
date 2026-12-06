@@ -233,7 +233,7 @@ export function CaseVMControl({ vms }: { vms: CaseVM[] }) {
         )
         const vm = live.data?.active_instances.find((v) => v.name.toLowerCase() === spec.name.toLowerCase())
         return (
-          <div className="stack" key={spec.name}>
+          <div className="vm-spec stack" key={spec.name}>
             <div className="between">
               <strong className="mono">{spec.name}</strong>
               <Badge tone={vm?.running ? "good" : ""}>
@@ -265,7 +265,7 @@ export function CaseVMControl({ vms }: { vms: CaseVM[] }) {
             ) : (
               <>
                 <button
-                  className="primary"
+                  className="primary clone-button"
                   disabled={!template || !live.data || !!live.error}
                   onClick={() => setClone(spec)}
                 >

@@ -52,6 +52,7 @@ export function RuleForm({
           SPL
           <textarea
             required
+            spellCheck={false}
             className="editor"
             rows={5}
             value={query}

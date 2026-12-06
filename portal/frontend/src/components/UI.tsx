@@ -1,6 +1,6 @@
 import { Component, useEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
-import { AlertCircle, Check, ChevronRight, Copy, Inbox, RefreshCw, X } from "lucide-react"
+import { AlertCircle, Check, Copy, Inbox, RefreshCw, X } from "lucide-react"
 import type { Json, Row } from "../types/api"
 
 export function bytes(n: number | undefined) {
@@ -26,6 +26,30 @@ export const valueText = (v: Json | undefined): string =>
 export const cleanTitle = (s: string) => s.replace(/^\[MOCKUP\]\s*/i, "")
 export const difficulty = (s: string) =>
   ({ beginner: "초급", intermediate: "중급", advanced: "고급" })[s] ?? s
+const tiers: Record<string, { rank: string; fill: string; edge: string }> = {
+  beginner: { rank: "1", fill: "#59a96a", edge: "#4d9a34" },
+  intermediate: { rank: "2", fill: "#cd7f57", edge: "#ac6444" },
+  advanced: { rank: "3", fill: "#d99b26", edge: "#b27c19" },
+}
+export function TierShield({ difficulty: level, size = 24 }: { difficulty: string; size?: number }) {
+  const { rank, fill, edge } = tiers[level] ?? { rank: "–", fill: "#8b96a6", edge: "#697586" }
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 28 30"
+      role="img"
+      aria-label={difficulty(level) || "난이도 미정"}
+    >
+      <path d="M14 1.5 25 6v14.8L14 28.5 3 22V6Z" fill={fill} stroke={edge} strokeWidth="1.5" />
+      <path d="m14 2 10 4.4L14 11 4 6.4Z" fill="white" opacity=".32" />
+      <path d="M4 7.5 8.5 11v9L14 27 4 21.5Z" fill="white" opacity=".19" />
+      <text x="14.5" y="20.8" fill="white" fontSize="15" fontWeight="800" textAnchor="middle">
+        {rank}
+      </text>
+    </svg>
+  )
+}
 const technicalValue =
   /(\b(?:\d{4}-\d\d-\d\d[ T])?\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|\s*UTC)?\b|\b(?:[\da-f]{64}|[\da-f]{32})\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:Event(?:\s*ID|Code)|PID)\s*[=:]?\s*\d+\b)/i
 export function TechnicalText({ text }: { text: string }) {
@@ -87,22 +111,23 @@ export function Reload({ onClick, busy }: { onClick: () => void; busy?: boolean 
 export function Header({
   section,
   title,
+  subtitle,
   children,
 }: {
-  section: string
+  section?: string
   title: string
+  subtitle?: string
   children?: ReactNode
 }) {
   return (
     <header className="page-heading">
-      <div className="crumb">
-        <span>워크스페이스</span>
-        <ChevronRight size={12} />
-        {section}
-      </div>
+      {section && section !== title && <p className="heading-section">{section}</p>}
       <div className="title-line">
-        <h1>{title}</h1>
-        <div className="actions">{children}</div>
+        <div>
+          <h1>{title}</h1>
+          {subtitle && <p className="heading-subtitle">{subtitle}</p>}
+        </div>
+        {children && <div className="actions">{children}</div>}
       </div>
     </header>
   )
@@ -243,13 +268,15 @@ export function Tabs<T extends string>({
   options,
   active,
   select,
+  variant = "underline",
 }: {
   options: readonly T[]
   active: T
   select: (t: T) => void
+  variant?: "underline" | "pills"
 }) {
   return (
-    <div className="tabs">
+    <div className={"tabs tabs-" + variant}>
       {options.map((o) => (
         <button
           key={o}

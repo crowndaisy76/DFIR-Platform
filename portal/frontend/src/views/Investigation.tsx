@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react"
-import { ClipboardCheck, FileText, History, Lightbulb, Play, Save, Target } from "lucide-react"
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { Check, ChevronDown, Lightbulb, Play, Save } from "lucide-react"
 import { api } from "../api/client"
 import { useAction, useResource } from "../api/hooks"
 import type {
@@ -22,29 +22,68 @@ const phases: Record<string, string> = {
   scope_remediation: "피해 범위 · 복구",
 }
 type InvestigationProps<T> = { id: string; items: T[]; refresh: () => void }
+function Task({
+  label,
+  title,
+  solved,
+  count,
+  children,
+}: {
+  label: string
+  title: string
+  solved: boolean
+  count?: string
+  children: ReactNode
+}) {
+  const [expanded, setExpanded] = useState(true)
+  const bodyId = useId()
+  return (
+    <section className={"thm-task" + (solved ? " solved" : "")}>
+      <h2>
+        <button
+          type="button"
+          className="thm-task-head"
+          aria-expanded={expanded}
+          aria-controls={bodyId}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <strong className="task-number">{label}</strong>
+          <span className="task-status" aria-label={solved ? "완료" : "미완료"}>
+            {solved && <Check size={12} strokeWidth={3} />}
+          </span>
+          <span className="task-title">{title}</span>
+          {count && <span className="task-count">{count}</span>}
+          <ChevronDown size={16} className="task-chevron" />
+        </button>
+      </h2>
+      <div id={bodyId} hidden={!expanded} className="thm-task-body">
+        {children}
+      </div>
+    </section>
+  )
+}
 export function Checkpoints({ id, items, refresh }: InvestigationProps<Checkpoint>) {
   if (!items.length) return <Empty>등록된 체크포인트가 없습니다.</Empty>
+  const orderedPhases = [...new Set([...Object.keys(phases), ...items.map((item) => item.phase)])].filter(
+    (phase) => items.some((q) => q.phase === phase),
+  )
   return (
     <div className="stack">
-      {[...new Set([...Object.keys(phases), ...items.map((item) => item.phase)])].map((phase) => {
+      {orderedPhases.map((phase, i) => {
         const group = items.filter((item) => item.phase === phase)
+        const solved = group.filter((q) => q.solved).length
         return (
-          group.length > 0 && (
-            <Panel
-              key={phase}
-              title={phases[phase] ?? phase}
-              icon={<ClipboardCheck size={16} />}
-              action={
-                <code>
-                  {group.filter((q) => q.solved).length} / {group.length}
-                </code>
-              }
-            >
-              {group.map((q) => (
-                <Question key={q.id} id={id} q={q} refresh={refresh} />
-              ))}
-            </Panel>
-          )
+          <Task
+            key={phase}
+            label={"Task " + (i + 1)}
+            title={phases[phase] ?? phase}
+            solved={solved === group.length}
+            count={solved + "/" + group.length}
+          >
+            {group.map((q) => (
+              <Question key={q.id} id={id} q={q} refresh={refresh} />
+            ))}
+          </Task>
         )
       })}
     </div>
@@ -77,7 +116,7 @@ function Question({ id, q, refresh }: { id: string; q: Checkpoint; refresh: () =
         </span>
       </h3>
       <form
-        className="inline-form"
+        className="answer-bar"
         onSubmit={(e) => {
           e.preventDefault()
           void action.run(async () => {
@@ -94,17 +133,11 @@ function Question({ id, q, refresh }: { id: string; q: Checkpoint; refresh: () =
           value={answer}
           onChange={(e) => setAnswer(e.target.value)}
         />
-        <button className="primary" disabled={action.busy || !answer.trim()}>
+        <button className="btn-green" disabled={action.busy || !answer.trim()}>
           제출
         </button>
-      </form>
-      {result && (
-        <p role="status">
-          {result.message} <small>제출 {result.attempts}회</small>
-        </p>
-      )}
-      <div>
         <button
+          type="button"
           disabled={action.busy || hints.length >= q.hints_total}
           onClick={() =>
             void action.run(async () => {
@@ -114,9 +147,14 @@ function Question({ id, q, refresh }: { id: string; q: Checkpoint; refresh: () =
           }
         >
           <Lightbulb size={14} />
-          힌트 보기 ({hints.length}/{q.hints_total})
+          힌트 {hints.length}/{q.hints_total}
         </button>
-      </div>
+      </form>
+      {result && (
+        <p className="answer-feedback" role="status">
+          {result.message} <small>제출 {result.attempts}회</small>
+        </p>
+      )}
       {hints.length > 0 && (
         <ol className="hints">
           {hints.map((hint, i) => (
@@ -157,12 +195,8 @@ function RuleChallenge({ caseId, c, refresh }: { caseId: string; c: Challenge; r
       })
   }
   return (
-    <Panel
-      title={c.id + " · " + c.title}
-      icon={<Target size={16} />}
-      action={c.passed && <Badge tone="good">PASS</Badge>}
-    >
-      <div className="padded stack">
+    <Task label={"Task " + c.id} title={c.title} solved={c.passed} count={c.passed ? "PASS" : undefined}>
+      <div className="stack">
         <dl className="details-grid">
           <dt>탐지 목표</dt>
           <dd>{c.objective}</dd>
@@ -235,7 +269,7 @@ function RuleChallenge({ caseId, c, refresh }: { caseId: string; c: Challenge; r
           </p>
         )}
       </div>
-    </Panel>
+    </Task>
   )
 }
 function Grade({ r }: { r: Evaluation }) {
@@ -349,7 +383,7 @@ export function Reports({
   const action = useAction()
   return (
     <div className="stack">
-      <Panel title="침해사고 보고서 · PICERL" icon={<FileText size={16} />}>
+      <Panel title="침해사고 보고서 · PICERL">
         <form
           className="padded stack"
           onSubmit={(e) => {
@@ -404,12 +438,12 @@ export function Reports({
           )}
         </form>
       </Panel>
-      <Panel title="저장한 보고서" icon={<History size={16} />}>
+      <Panel title="저장한 보고서">
         <Load resource={history} />
         <div className="padded stack">
           {(history.data ?? (latest ? [latest] : [])).map((r) => {
             return (
-              <details key={r.id} open={r.id === saved?.id || undefined}>
+              <details className="report-history" key={r.id} open={r.id === saved?.id || undefined}>
                 <summary>
                   보고서 #{r.id} · <code>{utc(r.created_at)}</code>
                 </summary>
