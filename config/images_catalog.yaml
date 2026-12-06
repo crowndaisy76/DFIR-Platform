@@ -1,0 +1,675 @@
+schema_version: 1
+verified_utc: '2026-12-06T09:16:30+00:00'
+size_definition: GB = 10^9 bytes. VM and AVD sizes sum logical file lengths in their folders, including snapshots; sparse files
+  may use less physical space.
+roots:
+- D:\VMs
+- D:\VM Images
+- D:\DFIR-Platform\iso
+- D:\DFIR-Platform\base-templates
+- C:\Users\gksgm\.android\avd
+- C:\Users\gksgm\AppData\Local\Android\Sdk\system-images
+windows:
+- id: win10-1903-business-ko-iso
+  os_family: windows
+  os_version: Windows 10 1903
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Windows10-1903-18362.329\ko_windows_10_business_editions_version_1903_x64_dvd_f2f1c827.iso
+  size_gb: 4.578371584
+  size_bytes: 4578371584
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Korean business; Enterprise at WIM index 2.
+- id: win10-1903-retail-en-iso
+  os_family: windows
+  os_version: Windows 10 1903
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Windows10-1903-18362.329\10.0.18362.1.19H1_RELEASE.190318-1202_AMD64FRE_CLIENT-MULTISKU_RETAIL_EN-US-CCSA_X64FRE_EN-US_DV5.iso
+  size_gb: 4.379711488
+  size_bytes: 4379711488
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: English retail; Pro at WIM index 3.
+- id: win10-22h2-iso
+  os_family: windows
+  os_version: Windows 10 Enterprise 22H2 Evaluation
+  arch: x86_64
+  kind: iso
+  path: D:\DFIR-Platform\iso\Win10_22H2_Enterprise_Eval_x64_EN.iso
+  size_gb: 5.550497792
+  size_bytes: 5550497792
+  sha256: ef7312733a9f5d7d51cfa04ac497671995674ca5e1058d5164d6028f0938d668
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Microsoft en-US x64. Download, disc headers, WIM editions and SHA-256 verified.
+  source_url: https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66750/19045.2006.220908-0225.22h2_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso
+  editions:
+  - index: 1
+    name: Windows 10 Enterprise Evaluation
+    edition_id: EnterpriseEval
+    installation_type: Client
+    lang: en-US
+- id: win11-25h2-iso
+  os_family: windows
+  os_version: Windows 11 25H2
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Windows11\Win11_25H2_Korean_x64_v2.iso
+  size_gb: 8.177616896
+  size_bytes: 8177616896
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Korean multi-edition media; Pro at WIM index 3.
+- id: win7-ultimate-iso
+  os_family: windows
+  os_version: Windows 7 Ultimate
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Windows7\en_windows_7_ultimate_x64_dvd_x15-65922.iso
+  size_gb: 3.224686592
+  size_bytes: 3224686592
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: English x64 DVD.
+- id: winserver2003-vm
+  os_family: windows
+  os_version: Windows Server 2003 Standard
+  arch: x86
+  kind: vmware_vm
+  path: D:\VM Images\Windows Server 2K3\Windows Server 2K3.vmx
+  size_gb: 6.855709819
+  size_bytes: 6855709819
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Read-only inventory of historical VM. Existing snapshots left in place.
+  guest_os: winnetstandard
+  guest_info: null
+  ram_mib: 384
+  vcpus: 1
+  adapter:
+    mode: nat
+    model: e1000
+  disks:
+  - controller: scsi0:0
+    path: D:\VM Images\Windows Server 2K3\Windows Server 2003 Standard Edition-cl2-000002.vmdk
+    capacity_gib: 15
+  optical_media: []
+  snapshot_count: 1
+  snapshot_names:
+  - 최종
+- id: winserver2022-iso
+  os_family: windows
+  os_version: Windows Server 2022 Evaluation
+  arch: x86_64
+  kind: iso
+  path: D:\DFIR-Platform\iso\WinServer2022_Eval_x64_EN.iso
+  size_gb: 5.044094976
+  size_bytes: 5044094976
+  sha256: 3e4fa6d8507b554856fc9ca6079cc402df11a8b79344871669f0251535255325
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Microsoft en-US x64. Download, disc headers, WIM editions and SHA-256 verified.
+  source_url: https://software-static.download.prss.microsoft.com/sg/download/888969d5-f34g-4e03-ac9d-1f9786c66749/SERVER_EVAL_x64FRE_en-us.iso
+  editions:
+  - index: 1
+    name: Windows Server 2022 SERVERSTANDARDCORE
+    edition_id: ServerStandardEval
+    installation_type: Server Core
+    lang: en-US
+  - index: 2
+    name: Windows Server 2022 SERVERSTANDARD
+    edition_id: ServerStandardEval
+    installation_type: Server
+    lang: en-US
+  - index: 3
+    name: Windows Server 2022 SERVERDATACENTERCORE
+    edition_id: ServerDatacenterEval
+    installation_type: Server Core
+    lang: en-US
+  - index: 4
+    name: Windows Server 2022 SERVERDATACENTER
+    edition_id: ServerDatacenterEval
+    installation_type: Server
+    lang: en-US
+- id: winserver2025-iso
+  os_family: windows
+  os_version: Windows Server 2025 Evaluation
+  arch: x86_64
+  kind: iso
+  path: D:\DFIR-Platform\iso\WinServer2025_Eval_x64_EN.iso
+  size_gb: 8.152356864
+  size_bytes: 8152356864
+  sha256: 7b052573ba7894c9924e3e87ba732ccd354d18cb75a883efa9b900ea125bfd51
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Microsoft en-US x64. Download, disc headers, WIM editions and SHA-256 verified.
+  source_url: https://software-static.download.prss.microsoft.com/dbazure/998969d5-f34g-4e03-ac9d-1f9786c66749/26100.32230.260111-0550.lt_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso
+  editions:
+  - index: 1
+    name: Windows Server 2025 SERVERSTANDARDCORE
+    edition_id: ServerStandardEval
+    installation_type: Server Core
+    lang: en-US
+  - index: 2
+    name: Windows Server 2025 SERVERSTANDARD
+    edition_id: ServerStandardEval
+    installation_type: Server
+    lang: en-US
+  - index: 3
+    name: Windows Server 2025 SERVERDATACENTERCORE
+    edition_id: ServerDatacenterEval
+    installation_type: Server Core
+    lang: en-US
+  - index: 4
+    name: Windows Server 2025 SERVERDATACENTER
+    edition_id: ServerDatacenterEval
+    installation_type: Server
+    lang: en-US
+- id: winxp-sp3-iso
+  os_family: windows
+  os_version: Windows XP Professional SP3
+  arch: x86
+  kind: iso
+  path: D:\VM Images\Windows-XP\윈도우 XP Professional SP3.iso
+  size_gb: 0.665059328
+  size_bytes: 665059328
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Korean media filename.
+- id: win10-22h2-base
+  os_family: windows
+  os_version: Windows 10 22H2 Enterprise Evaluation
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\DFIR-Platform\base-templates\win10-22h2-base\win10-22h2-base.vmx
+  size_gb: 13.557655554
+  size_bytes: 13557655554
+  guest_os: windows9-64
+  ram_mib: 4096
+  vcpus: 2
+  base_snapshot: clean-unmonitored
+  snapshot_names:
+  - clean-unmonitored
+  - clean-monitored
+  snapshot_count: 2
+  linked_clone_ready: true
+  linked_clone_smoke_test: pass
+  notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997). Linked boot, VMware Tools and guest
+    IP verified. Suspended clone verified with vmss2core -W8 and Volatility 3 windows.info.
+- id: winserver2022-base
+  os_family: windows
+  os_version: Windows Server 2022 Standard Evaluation (Desktop Experience)
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\DFIR-Platform\base-templates\winserver2022-base\winserver2022-base.vmx
+  size_gb: 12.200019846
+  size_bytes: 12200019846
+  guest_os: windows2019srvNext-64
+  ram_mib: 4096
+  vcpus: 2
+  base_snapshot: clean-unmonitored
+  snapshot_names:
+  - clean-unmonitored
+  - clean-monitored
+  snapshot_count: 2
+  linked_clone_ready: true
+  linked_clone_smoke_test: pass
+  notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997). Linked boot, VMware Tools and guest
+    IP verified. Suspended clone verified with vmss2core -W8 and Volatility 3 windows.info.
+- id: win11-25h2-base
+  os_family: windows
+  os_version: Windows 11 25H2 Pro
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\DFIR-Platform\base-templates\win11-25h2-base\win11-25h2-base.vmx
+  size_gb: 19.198424679
+  size_bytes: 19198424679
+  guest_os: windows11-64
+  ram_mib: 4096
+  vcpus: 2
+  base_snapshot: clean-unmonitored
+  snapshot_names:
+  - clean-unmonitored
+  - clean-monitored
+  snapshot_count: 2
+  linked_clone_ready: true
+  linked_clone_smoke_test: pass
+  notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997). Linked boot, VMware Tools and guest
+    IP verified.
+linux:
+- id: linux-debian12
+  os_family: linux
+  os_version: Debian GNU/Linux 12
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\VMs\Debian 12\Debian 12.vmx
+  size_gb: 16.608220543
+  size_bytes: 16608220543
+  sha256: null
+  base_snapshot: clean-base
+  linked_clone_ready: true
+  notes: Powered off. clean-base verified with vmrun.
+  guest_os: debian12-64
+  guest_info: architecture='X86' bitness='64' distroAddlVersion='12 (bookworm)' distroName='Debian GNU/Linux' distroVersion='12'
+    familyName='Linux' kernelVersion='6.1.0-53-amd64' prettyName='Debian GNU/Linux 12 (bookworm)'
+  ram_mib: 4096
+  vcpus: 2
+  adapter:
+    mode: nat
+    model: e1000
+  disks:
+  - controller: scsi0:0
+    path: D:\VMs\Debian 12\Debian 12-000001.vmdk
+    capacity_gib: 20
+  optical_media:
+  - path: D:\VMs\Debian12\debian-12.15.0-amd64-netinst.iso
+    exists: false
+  snapshot_count: 1
+  snapshot_names:
+  - clean-base
+  linked_clone_smoke_test: not_run
+- id: linux-debian12-netinst-iso
+  os_family: linux
+  os_version: Debian 12.15.0
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Debian12\debian-12.15.0-amd64-netinst.iso
+  size_gb: 0.709885952
+  size_bytes: 709885952
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: amd64 network installer.
+- id: linux-redhat9-legacy
+  os_family: linux
+  os_version: Red Hat Linux 9 (legacy)
+  arch: x86
+  kind: vmware_vm
+  path: D:\VM Images\Red Hat Linux 9_KrMil\Red Hat Linux 9_KrMil.vmx
+  size_gb: 1.73708252
+  size_bytes: 1737082520
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Read-only inventory of historical VM. Existing snapshots left in place. The retained snapshot memory contains the 2003
+    Linux 2.4.20-8 Red Hat kernel banner.
+  guest_os: redhat
+  guest_info: null
+  ram_mib: 256
+  vcpus: 1
+  adapter:
+    mode: nat
+    model: VMware guest default
+  disks:
+  - controller: scsi0:0
+    path: D:\VM Images\Red Hat Linux 9_KrMil\Red Hat Linux 9_KrMil-000002.vmdk
+    capacity_gib: 8
+  optical_media:
+  - path: C:\Users\Administrator\Desktop\구PC\D드라이브\OS\RH9\shrike-i386-disc3.iso
+    exists: false
+  snapshot_count: 1
+  snapshot_names:
+  - 최종
+  kernel_evidence:
+    artifact: Red Hat Linux 9_KrMil-Snapshot10.vmem
+    kernel: 2.4.20-8
+    build_date: '2003-03-13'
+- id: linux-rocky9
+  os_family: linux
+  os_version: Rocky Linux 9 (9.8 installation-media reference)
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\VMs\Rocky Linux 64-bit\Rocky Linux 64-bit.vmx
+  size_gb: 13.805753347
+  size_bytes: 13805753347
+  sha256: null
+  base_snapshot: clean-base
+  linked_clone_ready: true
+  notes: Powered off. clean-base verified with vmrun.
+  guest_os: rockylinux-64
+  guest_info: null
+  ram_mib: 4096
+  vcpus: 2
+  adapter:
+    mode: nat
+    model: vmxnet3
+  disks:
+  - controller: nvme0:0
+    path: D:\VMs\Rocky Linux 64-bit\Rocky Linux 64-bit-000001.vmdk
+    capacity_gib: 20
+  optical_media:
+  - path: C:\VMs\Rocky9.8\Rocky-9.8-x86_64-minimal.iso
+    exists: false
+  snapshot_count: 1
+  snapshot_names:
+  - clean-base
+  linked_clone_smoke_test: pass
+- id: linux-ubuntu2004-autoinst-iso
+  os_family: linux
+  os_version: Ubuntu 20.04 VMware Easy Install helper
+  arch: x86_64
+  kind: iso
+  path: D:\VMs\Ubuntu2004-Server\autoinst.iso
+  size_gb: 0.102397952
+  size_bytes: 102397952
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Auxiliary media for the existing VM; use the separate server ISO for installation.
+- id: linux-ubuntu2004-server
+  os_family: linux
+  os_version: Ubuntu 20.04.6 LTS
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\VMs\Ubuntu2004-Server\Ubuntu2004-Server.vmx
+  size_gb: 10.538391776
+  size_bytes: 10538391776
+  sha256: null
+  base_snapshot: clean-base
+  linked_clone_ready: true
+  notes: Powered off. clean-base verified with vmrun.
+  guest_os: ubuntu-64
+  guest_info: architecture='X86' bitness='64' distroName='Ubuntu' distroVersion='20.04' familyName='Linux' kernelVersion='5.4.0-216-generic'
+    prettyName='Ubuntu 20.04.6 LTS'
+  ram_mib: 4096
+  vcpus: 2
+  adapter:
+    mode: nat
+    model: e1000
+  disks:
+  - controller: scsi0:0
+    path: D:\VMs\Ubuntu2004-Server\Ubuntu2004-Server-000001.vmdk
+    capacity_gib: 20
+  optical_media:
+  - path: C:\VMs\Ubuntu2004-Server\ubuntu-20.04.6-live-server-amd64.iso
+    exists: false
+  - path: autoinst.iso
+    exists: true
+  snapshot_count: 1
+  snapshot_names:
+  - clean-base
+  linked_clone_smoke_test: not_run
+- id: linux-ubuntu20046-desktop-iso
+  os_family: linux
+  os_version: Ubuntu 20.04.6
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Ubuntu 20.04.6\ubuntu-20.04.6-desktop-amd64.iso
+  size_gb: 4.351463424
+  size_bytes: 4351463424
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: desktop amd64 image.
+- id: linux-ubuntu20046-server-iso
+  os_family: linux
+  os_version: Ubuntu 20.04.6
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Ubuntu2004-Server\ubuntu-20.04.6-live-server-amd64.iso
+  size_gb: 1.48733952
+  size_bytes: 1487339520
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: server amd64 image.
+- id: linux-ubuntu2204-server
+  os_family: linux
+  os_version: Ubuntu 22.04.5 LTS
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\VMs\Ubuntu2204-Server\Ubuntu2204-Server.vmx
+  size_gb: 10.729664655
+  size_bytes: 10729664655
+  sha256: null
+  base_snapshot: clean-base
+  linked_clone_ready: true
+  notes: Powered off. clean-base verified with vmrun.
+  guest_os: ubuntu-64
+  guest_info: architecture='X86' bitness='64' distroAddlVersion='22.04.5 LTS (Jammy Jellyfish)' distroName='Ubuntu' distroVersion='22.04'
+    familyName='Linux' kernelVersion='5.15.0-119-generic' prettyName='Ubuntu 22.04.5 LTS'
+  ram_mib: 4096
+  vcpus: 2
+  adapter:
+    mode: nat
+    model: e1000
+  disks:
+  - controller: scsi0:0
+    path: D:\VMs\Ubuntu2204-Server\Ubuntu2204-Server-000001.vmdk
+    capacity_gib: 20
+  optical_media:
+  - path: C:\VMs\Ubuntu2204-Server\ubuntu-22.04.5-live-server-amd64.iso
+    exists: false
+  snapshot_count: 1
+  snapshot_names:
+  - clean-base
+  linked_clone_smoke_test: not_run
+- id: linux-ubuntu22045-desktop-iso
+  os_family: linux
+  os_version: Ubuntu 22.04.5
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Ubuntu2204\ubuntu-22.04.5-desktop-amd64.iso
+  size_gb: 4.762707968
+  size_bytes: 4762707968
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: desktop amd64 image.
+- id: linux-ubuntu22045-server-iso
+  os_family: linux
+  os_version: Ubuntu 22.04.5
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Ubuntu2204-Server\ubuntu-22.04.5-live-server-amd64.iso
+  size_gb: 2.136926208
+  size_bytes: 2136926208
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: server amd64 image.
+- id: linux-ubuntu2404-server
+  os_family: linux
+  os_version: Ubuntu 24.04.5 LTS
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\VMs\Ubuntu2404-Server\Ubuntu2404-Server.vmx
+  size_gb: 9.663179673
+  size_bytes: 9663179673
+  sha256: null
+  base_snapshot: clean-base
+  linked_clone_ready: true
+  notes: Powered off. clean-base verified with vmrun.
+  guest_os: ubuntu-64
+  guest_info: architecture='X86' bitness='64' distroAddlVersion='24.04.5 LTS (Noble Numbat)' distroName='Ubuntu' distroVersion='24.04'
+    familyName='Linux' kernelVersion='6.8.0-139-generic' prettyName='Ubuntu 24.04.5 LTS'
+  ram_mib: 4096
+  vcpus: 2
+  adapter:
+    mode: nat
+    model: e1000
+  disks:
+  - controller: scsi0:0
+    path: D:\VMs\Ubuntu2404-Server\Ubuntu2404-Server-000001.vmdk
+    capacity_gib: 20
+  optical_media:
+  - path: C:\VMs\Ubuntu2404-Server\ubuntu-24.04.5-live-server-amd64.iso
+    exists: false
+  snapshot_count: 1
+  snapshot_names:
+  - clean-base
+  linked_clone_smoke_test: pass
+- id: linux-ubuntu24044-server-iso
+  os_family: linux
+  os_version: Ubuntu 24.04.4
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Ubuntu 24.04\ubuntu-24.04.4-live-server-amd64.iso
+  size_gb: 3.405469696
+  size_bytes: 3405469696
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: server amd64 image.
+- id: linux-ubuntu24045-server-iso
+  os_family: linux
+  os_version: Ubuntu 24.04.5
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Ubuntu2404-Server\ubuntu-24.04.5-live-server-amd64.iso
+  size_gb: 4.0804864
+  size_bytes: 4080486400
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: server amd64 image.
+- id: linux-ubuntu2604-desktop-iso
+  os_family: linux
+  os_version: Ubuntu 26.04
+  arch: x86_64
+  kind: iso
+  path: D:\VM Images\Ubuntu2604\ubuntu-26.04-desktop-amd64-7.0.0-30-generic.iso
+  size_gb: 6.518974464
+  size_bytes: 6518974464
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: desktop amd64 image.
+mobile:
+- id: mobile-android-ova
+  os_family: android
+  os_version: unknown
+  arch: x86_64 (OVF guest type)
+  kind: ova
+  path: D:\VM Images\android.ova
+  size_gb: 13.990761472
+  size_bytes: 13990761472
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: android.ovf declares Ubuntu_64, 4 vCPU and 8192 MiB. Android version unknown; appliance not imported.
+- id: mobile-android14-avd
+  os_family: android
+  os_version: Android 14
+  arch: x86_64
+  kind: android_avd
+  path: C:\Users\gksgm\.android\avd\android14.avd
+  size_gb: 0.175262799
+  size_bytes: 175262799
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Listed by the emulator; system.img missing in the configured SDK directory.
+  name: android14
+  registered: true
+  boot_tested: false
+  api_level: '34'
+  system_image: C:\Users\gksgm\AppData\Local\Android\Sdk\system-images\android-34\google_apis\x86_64
+  system_img_path: C:\Users\gksgm\AppData\Local\Android\Sdk\system-images\android-34\google_apis\x86_64\system.img
+  system_img_present: false
+  readiness: blocked_missing_system_img
+- id: mobile-android6-avd
+  os_family: android
+  os_version: Android 6.0
+  arch: x86_64
+  kind: android_avd
+  path: C:\Users\gksgm\.android\avd\android6.avd
+  size_gb: 3.598e-06
+  size_bytes: 3598
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Listed by the emulator; system.img missing in the configured SDK directory.
+  name: android6
+  registered: true
+  boot_tested: false
+  api_level: '23'
+  system_image: C:\Users\gksgm\AppData\Local\Android\Sdk\system-images\android-23\google_apis\x86_64
+  system_img_path: C:\Users\gksgm\AppData\Local\Android\Sdk\system-images\android-23\google_apis\x86_64\system.img
+  system_img_present: false
+  readiness: blocked_missing_system_img
+supporting_assets:
+- id: android-sdk-api23
+  os_family: android
+  os_version: Android SDK API 23
+  arch: x86_64
+  kind: android_sdk_system_image
+  path: C:\Users\gksgm\AppData\Local\Android\Sdk\system-images\android-23\google_apis\x86_64
+  size_gb: 0.020080622
+  size_bytes: 20080622
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: SDK package metadata and other components exist; see system_img_present before use.
+  system_img_present: false
+  avds:
+  - android6
+- id: android-sdk-api34
+  os_family: android
+  os_version: Android SDK API 34
+  arch: x86_64
+  kind: android_sdk_system_image
+  path: C:\Users\gksgm\AppData\Local\Android\Sdk\system-images\android-34\google_apis\x86_64
+  size_gb: 0.16260141
+  size_bytes: 162601410
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: SDK package metadata and other components exist; see system_img_present before use.
+  system_img_present: false
+  avds:
+  - android14
+- id: android-sdk-api37-1
+  os_family: android
+  os_version: Android SDK API 37.1
+  arch: x86_64
+  kind: android_sdk_system_image
+  path: C:\Users\gksgm\AppData\Local\Android\Sdk\system-images\android-37.1\google_apis_playstore_ps16k\x86_64
+  size_gb: 0.168408062
+  size_bytes: 168408062
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: SDK package metadata and other components exist; see system_img_present before use.
+  system_img_present: false
+  avds: []
+- id: linux-ubuntu2004-autoinst-floppy
+  os_family: linux
+  os_version: Ubuntu 20.04
+  arch: x86_64
+  kind: floppy
+  path: D:\VMs\Ubuntu2004-Server\autoinst.flp
+  size_gb: 0.00147456
+  size_bytes: 1474560
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: VMware Easy Install auxiliary disk.
+- id: win10-1903-source-archive
+  os_family: windows
+  os_version: Windows 10 1903
+  arch: x86_64
+  kind: zip
+  path: D:\VM Images\Windows10-1903-18362.329.zip
+  size_gb: 8.941511805
+  size_bytes: 8941511805
+  sha256: null
+  base_snapshot: null
+  linked_clone_ready: false
+  notes: Original media bundle; extracted ISO entries appear under windows.
+  members:
+  - Windows10-1903-18362.329/10.0.18362.1.19H1_RELEASE.190318-1202_AMD64FRE_CLIENT-MULTISKU_RETAIL_EN-US-CCSA_X64FRE_EN-US_DV5.iso
+  - Windows10-1903-18362.329/ko_windows_10_business_editions_version_1903_x64_dvd_f2f1c827.iso
+  - Windows10-1903-18362.329/windows10.0-kb4512941-x64_64df2a98aeeaa474a08df917a95ad65e0ace2bf0.msu
+  - Windows10-1903-18362.329/windows10.0-kb4515530-x64_572b7f6f7d1a35235af602b277ed367b3aa34747.msu
+coverage_notes:
+- Red Hat Linux 9_KrMil is a legacy VM. No confirmed Red Hat Enterprise Linux 9 VM or ISO in the scanned roots.
+- Both configured AVDs are registered. Their SDK system.img files are absent. The separate API 37.1 package also lacks system.img.

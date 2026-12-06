@@ -1,0 +1,2 @@
+# Preserve the exact bytes covered by the evidence hashes on Windows and Linux.
+mock01-events.jsonl -text

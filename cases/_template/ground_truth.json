@@ -1,0 +1,56 @@
+{
+  "case_id": "TEMPLATE-01",
+  "incident_summary": {
+    "root_cause": "",
+    "initial_access_utc": "2026-12-06T00:00:00Z",
+    "patient_zero": "",
+    "impact_scope": {
+      "compromised_hosts": [],
+      "compromised_accounts": [],
+      "exfiltrated_files": []
+    }
+  },
+  "timeline": [
+    {
+      "step": 1,
+      "timestamp_utc": "2026-12-06T00:00:00Z",
+      "host": "",
+      "actor_or_process": "",
+      "command_or_artifact": "",
+      "action": "",
+      "mitre_technique": "T1190",
+      "evidence_sources": ["Splunk", "KAPE"],
+      "is_critical_milestone": true
+    }
+  ],
+  "iocs": {
+    "ips": [],
+    "domains": [],
+    "urls": [],
+    "file_hashes_sha256": [],
+    "file_paths": [],
+    "registry_keys": [],
+    "persistence_mechanisms": []
+  },
+  "red_herrings": [],
+  "mitre_attack": [],
+  "checkpoints": [
+    {
+      "id": "Q1",
+      "phase": "integrity",
+      "question": "인계받은 디스크 이미지(.E01)의 SHA-256 해시값을 검증해 입력하세요.",
+      "accepted_answers": [],
+      "match_type": "case_insensitive",
+      "recommended_tools": ["FTK Imager"],
+      "socratic_hints": [
+        "FTK Imager의 Verify Drive/Image 기능을 사용하면 이미지 무결성과 해시를 함께 확인할 수 있습니다."
+      ],
+      "reference_spl": ""
+    }
+  ],
+  "remediation_rubric": {
+    "containment_must_include": [],
+    "eradication_must_include": [],
+    "recovery_and_lessons": []
+  }
+}

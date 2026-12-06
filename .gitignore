@@ -1,0 +1,52 @@
+# Secrets & local env
+.env
+.env.local
+*.local.*
+LOCAL_CREDENTIALS.txt
+*.key
+*.pem
+
+# Python / Node / Test caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+node_modules/
+.next/
+dist/
+*.db-wal
+*.db-shm
+
+# Forensic & VM large artifacts (MUST live in C:\dfir-hot, D:\DFIR-Platform, or Google Drive)
+*.E01
+*.Ex01
+*.e01
+*.raw
+*.dd
+*.img
+*.mem
+*.vmem
+*.vmss
+*.vmsn
+*.vmdk
+*.vdi
+*.vhd
+*.vhdx
+*.qcow2
+*.ova
+*.ovf
+*.iso
+*.pcap
+*.pcapng
+*.evtx
+*.zip
+*.7z
+*.tar.gz
+*.jsonl.gz
+*.sqlite
+*.db
+
+# Keep template/schema json intact
+!schemas/*.json
+!cases/**/ground_truth.json

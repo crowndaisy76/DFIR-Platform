@@ -1,0 +1,57 @@
+case_id: "TEMPLATE-01"
+title: "케이스 제목을 입력하세요"
+track: "enterprise-ir"          # enterprise-ir | digital-forensics
+difficulty: "intermediate"      # beginner | intermediate | advanced
+status: "draft"
+created_at: "2026-12-06"
+
+delivery_modes:
+  offline_evidence: true
+  live_vm_instance: true
+  live_splunk: true
+
+tools_used:
+  - "Splunk"
+  - "FTK Imager"
+  - "Autopsy"
+  - "KAPE"
+  - "Wireshark"
+
+mitre_attack:
+  tactics: []
+  techniques: []
+
+evidence_artifacts:
+  - id: "ev-01"
+    type: "disk_image"
+    filename: "TEMPLATE-01_disk.E01"
+    size_bytes: 0
+    md5: ""
+    sha256: ""
+    storage:
+      warm_path: "D:\\DFIR-Platform\\evidence-vault\\TEMPLATE-01\\TEMPLATE-01_disk.E01"
+      gdrive_file_id: ""
+
+live_environment:
+  splunk:
+    index: "case_template01"
+    time_range_utc:
+      earliest: "2026-12-06T00:00:00Z"
+      latest: "2026-12-06T23:59:59Z"
+    export_archive: "D:\\DFIR-Platform\\splunk-exports\\TEMPLATE-01\\events.jsonl.gz"
+  vm_instances:
+    - name: "victim-win10"
+      os: "windows"
+      role: "victim-workstation"
+      golden_image:
+        vmware_vmx: "D:\\DFIR-Platform\\golden-images\\TEMPLATE-01\\victim-win10\\victim-win10.vmx"
+        snapshot_name: "post-incident-frozen"
+        qcow2_path: ""
+        gdrive_file_id: ""
+      resources:
+        vcpu: 2
+        ram_mb: 4096
+      access:
+        protocol: "rdp"
+        credentials_hint: "analyst / (case-specific)"
+      active_persistence: false

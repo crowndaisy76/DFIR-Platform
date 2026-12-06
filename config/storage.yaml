@@ -1,0 +1,101 @@
+# DFIR & AI Security Personal Platform - Storage & Local Tooling Configuration
+# Generated from actual environment scan (3-Tier Storage Architecture)
+
+project:
+  name: "dfir-platform"
+  repo_root: "C:\\Users\\gksgm\\.gemini\\antigravity\\scratch\\dfir-platform"
+
+storage:
+  # Tier 1: Hot (NVMe SSD) - 활성 구축/분석 전용, 짧은 경로로 Windows MAX_PATH 오류 방지
+  hot:
+    root: "C:\\dfir-hot"
+    soft_quota_gb: 30
+    active_vms: "C:\\dfir-hot\\active-vms"
+    active_analysis: "C:\\dfir-hot\\active-analysis"
+    splunk_data: "C:\\dfir-hot\\splunk-data"
+    staging: "C:\\dfir-hot\\staging"
+
+  # Tier 2: Warm (WD My Passport 5TB USB HDD) - 베이스 이미지 · 골든 이미지 · 증거 Vault
+  warm:
+    root: "D:\\DFIR-Platform"
+    base_templates: "D:\\DFIR-Platform\\base-templates"
+    golden_images: "D:\\DFIR-Platform\\golden-images"
+    evidence_vault: "D:\\DFIR-Platform\\evidence-vault"
+    splunk_exports: "D:\\DFIR-Platform\\splunk-exports"
+    ai_datasets: "D:\\DFIR-Platform\\ai-datasets"
+    iso: "D:\\DFIR-Platform\\iso"
+
+  # Tier 3: Cold & Cloud (Google Drive 20TB) - 영구 아카이브 & Colab GPU 마운트용
+  gdrive:
+    account: "hanhuisu31@gmail.com"
+    root_folder_id: "1KaxUGFGTydZcFsSeHIEG8vkAh6vNfmTk"
+    folders:
+      base_templates: "18YBq8xnpAfIumIYXw-hrzY4RgX4xfsPh"
+      golden_images: "1IQS4kTaApSmSkVeQZABiVz9a9sTpy4kg"
+      evidence_vault: "1Q8D04S5HUajS-3vCnDcsN6DZLPZgzHwA"
+      splunk_exports: "1NIw4-jkn2nvv3A4bPjd3hT3CcoAopxib"
+      ai_datasets: "1tAkebjUCbV-fBfyCpoyQ12vhSXQflt1k"
+      reports_archive: "1e7DWFJB2CaCKbClZJ9y1cWtFCNB7N59Q"
+
+tooling:
+  vmware:
+    vmware_exe: 'C:\Program Files\VMware\VMware Workstation\vmware.exe'
+    vmrun_exe: 'C:\Program Files\VMware\VMware Workstation\vmrun.exe'
+    vmss2core_exe: 'C:\Program Files\VMware\VMware Workstation\vmss2core.exe'
+    vmrest_exe: 'C:\Program Files\VMware\VMware Workstation\vmrest.exe'
+  forensics:
+    ftk_imager: 'C:\Program Files\AccessData\FTK Imager\FTK Imager.exe'
+    autopsy_dir: 'C:\Program Files\Autopsy-4.23.1'
+    autopsy_exe: 'C:\Program Files\Autopsy-4.23.1\bin\autopsy64.exe'
+    kape_exe: 'D:\Tools\KAPE\kape.exe'
+    volatility3_dir: 'D:\Tools\volatility3'
+    volatility3_exe: 'D:\Tools\volatility3\vol.exe'
+    pecmd_dir: 'D:\Tools\PECmd'
+    pecmd_exe: 'D:\Tools\PECmd\PECmd.exe'
+    analyze_mft_dir: 'D:\Tools\analyzeMFT'
+    analyze_mft_exe: 'D:\Tools\analyzeMFT\analyzeMFT.exe'
+    ntfs_log_tracker_dir: 'D:\Tools\NTFS Log Tracker'
+    ntfs_log_tracker_exe: 'D:\Tools\NTFS Log Tracker\NTFS Log Tracker v1.4.exe'
+    registry_explorer_exe: 'D:\Tools\RegistryExplorer\RegistryExplorer.exe'
+    rega_exe: 'D:\Tools\REGA\REGA.exe'
+    link_parser_exe: 'D:\Tools\LinkParser\LinkParser.exe'
+    rawcopy_exe: 'D:\Tools\RawCopy\RawCopy64.exe'
+    dcode_exe: 'D:\Tools\DCode\DCode.exe'
+    arsenal_image_mounter_exe: 'D:\Tools\Arsenal-Image-Mounter\ArsenalImageMounter.exe'
+    sysinternals_dir: 'D:\Tools\SysinternalsSuite'
+    sysmon64_exe: 'D:\Tools\SysinternalsSuite\Sysmon64.exe'
+    procexp64_exe: 'D:\Tools\SysinternalsSuite\procexp64.exe'
+    autoruns64_exe: 'D:\Tools\SysinternalsSuite\Autoruns64.exe'
+    sdelete_exe: 'D:\Tools\SDelete\sdelete64.exe'
+    cyberchef_html: 'D:\Tools\CyberChef\CyberChef_v11.4.0.html'
+    bluebell_decoder_exe: 'D:\Tools\BlueBell_Decoder\BlueBell_Decoder 1.52.exe'
+    nirsoft_dir: 'D:\Tools\NirSoft'
+    browsinghistoryview_exe: 'D:\Tools\NirSoft\browsinghistoryview-x64\BrowsingHistoryView.exe'
+    chromehistoryview_exe: 'D:\Tools\NirSoft\chromehistoryview\ChromeHistoryView.exe'
+    chromecacheview_exe: 'D:\Tools\NirSoft\chromecacheview\ChromeCacheView.exe'
+    esedatabaseview_exe: 'D:\Tools\NirSoft\esedatabaseview\ESEDatabaseView.exe'
+    usbdeview_exe: 'D:\Tools\NirSoft\usbdeview\USBDeview.exe'
+    winprefetchview_exe: 'D:\Tools\NirSoft\winprefetchview-x64\WinPrefetchView.exe'
+    hxd_exe: 'C:\Program Files\HxD\HxD.exe'
+    sqlite_browser: 'C:\Program Files\DB Browser for SQLite\DB Browser for SQLite.exe'
+    wireshark_exe: 'C:\Program Files\Wireshark\Wireshark.exe'
+    tshark_exe: 'C:\Program Files\Wireshark\tshark.exe'
+  reversing:
+    ida_pro_exe: 'D:\Tools\IDA-Pro-9.1\ida.exe'
+    idat_exe: 'D:\Tools\IDA-Pro-9.1\idat.exe'
+    ida_installed_exe: 'C:\Program Files\IDA Professional 9.1\ida.exe'
+    ghidra_dir: 'D:\Tools\ghidra_11.4.3_PUBLIC'
+    ghidra_headless: 'D:\Tools\ghidra_11.4.3_PUBLIC\support\analyzeHeadless.bat'
+    die_exe: 'D:\Tools\DIE\die.exe'
+    die_cli_exe: 'D:\Tools\DIE\diec.exe'
+    jadx_gui_exe: 'D:\Tools\jadx-gui\jadx-gui-1.5.6.exe'
+    jadx_cli_exe: 'D:\Tools\jadx-cli\bin\jadx.bat'
+  mobile:
+    sdk_root: 'C:\Users\gksgm\AppData\Local\Android\Sdk'
+    adb_exe: 'C:\Users\gksgm\AppData\Local\Android\Sdk\platform-tools\adb.exe'
+    emulator_exe: 'C:\Users\gksgm\AppData\Local\Android\Sdk\emulator\emulator.exe'
+    sdkmanager_bat: 'C:\Users\gksgm\AppData\Local\Android\Sdk\cmdline-tools\latest\bin\sdkmanager.bat'
+  wsl:
+    wsl_exe: 'C:\Windows\System32\wsl.exe'
+    distro: "Ubuntu"
+    docker_bin: "/usr/bin/docker"

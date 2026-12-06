@@ -1,0 +1,8 @@
+PyYAML>=6.0.3,<7
+jsonschema[format-nongpl]>=4.25,<5
+requests>=2.32,<3
+urllib3>=2.5,<3
+pytest>=9,<10
+fastapi
+uvicorn[standard]
+httpx

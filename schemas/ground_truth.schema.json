@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.dfir-platform/schemas/ground_truth.schema.json",
+  "title": "DFIR Case Ground Truth & AI Evaluation Schema",
+  "description": "인간 분석가 자동 채점 및 AI 자율 DFIR 에이전트(Eval Suite) 벤치마크 공용 정답지 스키마",
+  "type": "object",
+  "required": [
+    "case_id",
+    "incident_summary",
+    "timeline",
+    "iocs",
+    "mitre_attack",
+    "checkpoints",
+    "remediation_rubric"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "description": "케이스 고유 ID (예: IR-01, DF-01)"
+    },
+    "incident_summary": {
+      "type": "object",
+      "required": ["root_cause", "initial_access_utc", "patient_zero", "impact_scope"],
+      "properties": {
+        "root_cause": { "type": "string" },
+        "initial_access_utc": { "type": "string", "format": "date-time" },
+        "patient_zero": { "type": "string" },
+        "impact_scope": {
+          "type": "object",
+          "properties": {
+            "compromised_hosts": { "type": "array", "items": { "type": "string" } },
+            "compromised_accounts": { "type": "array", "items": { "type": "string" } },
+            "exfiltrated_files": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "timeline": {
+      "type": "array",
+      "description": "공격자의 실제 행위 순서 (타임스탬프는 반드시 UTC 기준)",
+      "items": {
+        "type": "object",
+        "required": ["step", "timestamp_utc", "host", "action", "mitre_technique", "evidence_sources"],
+        "properties": {
+          "step": { "type": "integer" },
+          "timestamp_utc": { "type": "string", "format": "date-time" },
+          "host": { "type": "string" },
+          "actor_or_process": { "type": "string" },
+          "command_or_artifact": { "type": "string" },
+          "action": { "type": "string" },
+          "mitre_technique": { "type": "string" },
+          "evidence_sources": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "이 단계를 입증할 수 있는 아티팩트/도구 (예: 'Splunk:Sysmon-1', 'KAPE:Prefetch', 'Autopsy:DeletedFile')"
+          },
+          "is_critical_milestone": { "type": "boolean", "default": true }
+        }
+      }
+    },
+    "iocs": {
+      "type": "object",
+      "properties": {
+        "ips": { "type": "array", "items": { "type": "string" } },
+        "domains": { "type": "array", "items": { "type": "string" } },
+        "urls": { "type": "array", "items": { "type": "string" } },
+        "file_hashes_sha256": { "type": "array", "items": { "type": "string" } },
+        "file_paths": { "type": "array", "items": { "type": "string" } },
+        "registry_keys": { "type": "array", "items": { "type": "string" } },
+        "persistence_mechanisms": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "red_herrings": {
+      "type": "array",
+      "description": "정상 행위 또는 무작위 스캔 등 오탐 유발 장치 (AI/인간 오탐률 측정용)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": { "type": "string" },
+          "artifact_indicator": { "type": "string" },
+          "why_benign": { "type": "string" }
+        }
+      }
+    },
+    "mitre_attack": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "checkpoints": {
+      "type": "array",
+      "description": "실무형 단계별 검증 문항 (플래그 대신 실제 포렌식 팩트 검증)",
+      "items": {
+        "type": "object",
+        "required": ["id", "phase", "question", "accepted_answers", "recommended_tools"],
+        "properties": {
+          "id": { "type": "string" },
+          "phase": {
+            "type": "string",
+            "enum": ["integrity", "triage_siem", "disk_artifact", "memory_network", "scope_remediation"]
+          },
+          "question": { "type": "string" },
+          "accepted_answers": { "type": "array", "items": { "type": "string" } },
+          "match_type": { "type": "string", "enum": ["exact", "case_insensitive", "regex", "numeric_tolerance"] },
+          "recommended_tools": { "type": "array", "items": { "type": "string" } },
+          "socratic_hints": { "type": "array", "items": { "type": "string" } },
+          "reference_spl": { "type": "string" }
+        }
+      }
+    },
+    "detection_rules": {
+      "type": "array",
+      "description": "Detection Engineering (SPL) 채점 시나리오: 분석 후 작성한 신규 Splunk 탐지 룰의 정탐(TP)/오탐(FP) 평가 기준",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "splunk_index",
+          "objective",
+          "baseline_gap",
+          "match_field",
+          "expected_malicious_values",
+          "max_false_positives"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "splunk_index": { "type": "string" },
+          "mitre_technique": { "type": "string" },
+          "objective": { "type": "string" },
+          "baseline_gap": { "type": "string" },
+          "match_field": { "type": "string", "description": "SPL 결과 또는 _raw에서 악성 이벤트를 식별하는 고유 필드/마커 (예: event_uid)" },
+          "expected_malicious_values": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "benign_red_herring_values": { "type": "array", "items": { "type": "string" } },
+          "max_false_positives": { "type": "integer", "minimum": 0 },
+          "min_recall": { "type": "number", "minimum": 0, "maximum": 1, "default": 1.0 },
+          "reference_spl": { "type": "string" },
+          "starter_hint": { "type": "string" }
+        }
+      }
+    },
+    "remediation_rubric": {
+      "type": "object",
+      "description": "LLM-as-a-Judge IR 보고서 평가용 필수 체크리스트 (PICERL 기준)",
+      "properties": {
+        "containment_must_include": { "type": "array", "items": { "type": "string" } },
+        "eradication_must_include": { "type": "array", "items": { "type": "string" } },
+        "recovery_and_lessons": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

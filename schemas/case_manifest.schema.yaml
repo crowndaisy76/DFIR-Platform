@@ -1,0 +1,107 @@
+# 오프라인 증거물과 라이브 실습 환경을 함께 설명하는 사건 명세
+$schema: https://json-schema.org/draft/2020-12/schema
+title: DFIR case manifest
+type: object
+required: [case_id, title, track, difficulty, status, created_at, delivery_modes, tools_used, mitre_attack, evidence_artifacts]
+properties:
+  case_id: {type: string, minLength: 1}
+  title: {type: string, minLength: 1}
+  track: {enum: [enterprise-ir, digital-forensics]}
+  difficulty: {enum: [beginner, intermediate, advanced]}
+  status: {enum: [draft, building, ready, archived]}
+  created_at: {type: string, format: date}
+  delivery_modes:
+    type: object
+    required: [offline_evidence, live_vm_instance, live_splunk]
+    properties:
+      offline_evidence: {type: boolean}
+      live_vm_instance: {type: boolean}
+      live_splunk: {type: boolean}
+  tools_used: &strings {type: array, items: {type: string}}
+  mitre_attack:
+    type: object
+    required: [tactics, techniques]
+    properties:
+      tactics: *strings
+      techniques: *strings
+  evidence_artifacts:
+    type: array
+    items:
+      type: object
+      required: [id, type, filename, size_bytes, md5, sha256, storage]
+      properties:
+        id: {type: string, minLength: 1}
+        type:
+          enum: [disk_image, memory_dump, kape_triage, pcap, splunk_export, linux_uac, misc, mobile_backup, android_image, apk_package]
+        filename: {type: string, minLength: 1}
+        size_bytes: {type: integer, minimum: 0}
+        md5: {type: string, pattern: '^(?:[0-9A-Fa-f]{32})?$'}
+        sha256: {type: string, pattern: '^(?:[0-9A-Fa-f]{64})?$'}
+        storage:
+          type: object
+          required: [warm_path, gdrive_file_id]
+          properties:
+            warm_path: {type: string}
+            gdrive_file_id: {type: string}
+  live_environment:
+    type: object
+    properties:
+      splunk:
+        type: object
+        required: [index, time_range_utc]
+        properties:
+          index: {type: string}
+          time_range_utc:
+            type: object
+            required: [earliest, latest]
+            properties:
+              earliest: {type: string, format: date-time}
+              latest: {type: string, format: date-time}
+          export_archive: {type: string}
+      vm_instances:
+        type: array
+        items:
+          type: object
+          required: [name, os, role, resources, access]
+          anyOf:
+            - required: [golden_image]
+            - required: [emulator_avd]
+              properties: {os: {const: android}}
+          properties:
+            name: {type: string, minLength: 1}
+            os: {enum: [windows, linux, android, ios, appliance]}
+            role: {type: string}
+            golden_image:
+              type: object
+              anyOf:
+                - required: [vmware_vmx]
+                - required: [qcow2_path]
+                - required: [gdrive_file_id]
+              properties:
+                vmware_vmx: {type: string}
+                snapshot_name: {type: string}
+                qcow2_path: {type: string}
+                gdrive_file_id: {type: string}
+            emulator_avd: {type: string, minLength: 1, description: Android AVD name}
+            resources:
+              type: object
+              required: [vcpu, ram_mb]
+              properties:
+                vcpu: {type: integer, minimum: 1}
+                ram_mb: {type: integer, minimum: 1}
+            access:
+              type: object
+              required: [protocol]
+              properties:
+                protocol: {enum: [rdp, ssh, web, console, adb]}
+                credentials_hint: {type: string}
+            active_persistence: {type: boolean}
+allOf:
+  - if: {properties: {delivery_modes: {properties: {live_vm_instance: {const: true}}}}}
+    then:
+      required: [live_environment]
+      properties: {live_environment: {required: [vm_instances]}}
+  - if: {properties: {delivery_modes: {properties: {live_splunk: {const: true}}}}}
+    then:
+      required: [live_environment]
+      properties: {live_environment: {required: [splunk]}}

@@ -1,0 +1,43 @@
+name: dfir-splunk
+services:
+  splunk:
+    image: splunk/splunk:latest
+    container_name: dfir-splunk
+    hostname: dfir-splunk
+    restart: unless-stopped
+    mem_limit: 4g
+    stop_grace_period: 90s
+    environment:
+      SPLUNK_START_ARGS: --accept-license
+      SPLUNK_GENERAL_TERMS: --accept-sgt-current-at-splunk-com
+      SPLUNK_PASSWORD: ${SPLUNK_PASSWORD:?Set SPLUNK_PASSWORD in .env}
+      SPLUNK_HEC_TOKEN: ${SPLUNK_HEC_TOKEN:?Set SPLUNK_HEC_TOKEN in .env}
+    entrypoint: ["/bin/sh", "/tmp/install-dfir.sh"]
+    volumes:
+      - splunk_var:/opt/splunk/var
+      - splunk_etc:/opt/splunk/etc
+      - ./apps/dfir_base:/tmp/dfir_base:ro
+      - ./install-dfir.sh:/tmp/install-dfir.sh:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "8088:8088"
+      - "127.0.0.1:8089:8089"
+      - "9997:9997"
+      - "5140:5140/udp"
+      - "5140:5140/tcp"
+    healthcheck:
+      test: ["CMD", "/sbin/checkstate.sh"]
+      interval: 15s
+      timeout: 10s
+      start_period: 5m
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+volumes:
+  splunk_var:
+    name: splunk_var
+  splunk_etc:
+    name: splunk_etc
