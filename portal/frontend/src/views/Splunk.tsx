@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { ArrowUpRight, CalendarClock, CirclePause, Clock3, Play, Plus, Radio, Unplug } from "lucide-react"
 import { api } from "../api/client"
 import { useAction, useResource } from "../api/hooks"
@@ -338,8 +338,14 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
   const health = useResource(api.splunkHealth, 30000)
   const indexes = useResource(api.indexes)
   const rules = useResource(api.rules)
-  const [index, setIndex] = useState(initialIndex || "case_mock_01")
-  const [spl, setSpl] = useState("index=" + index + " | head 50")
+  const [index, setIndex] = useState(initialIndex || "")
+  const [spl, setSpl] = useState(index ? "index=" + index + " | head 50" : "")
+  useEffect(() => {
+    if (index || !indexes.data?.length) return
+    const selected = (indexes.data.find((item) => item.is_case_index) ?? indexes.data[0]).name
+    setIndex(selected)
+    setSpl((draft) => draft || "index=" + selected + " | head 50")
+  }, [index, indexes.data])
   const [earliest, setEarliest] = useState("0")
   const [maxRows, setMaxRows] = useState(200)
   const [result, setResult] = useState<SearchResult>()
@@ -518,7 +524,7 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
                 </div>
                 <div className="spl-presets" role="group" aria-label="검색 예시">
                   {presets.map(([label, suffix]) => (
-                    <button key={label} onClick={() => setSpl("index=" + index + suffix)}>
+                    <button key={label} disabled={!index} onClick={() => setSpl("index=" + index + suffix)}>
                       {label}
                     </button>
                   ))}

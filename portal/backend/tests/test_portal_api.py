@@ -79,6 +79,7 @@ def test_discovery_health_privacy(client, monkeypatch):
     assert (case["case_id"], case["checkpoints_total"], case["detection_rules_total"]) == ("TEST-01", 4, 1)
     detail = ok(client.get(CASE))
     assert detail["is_mockup"] and detail["ticket_markdown"] == "# 사건 접수"
+    assert detail["walkthrough"] is None
     assert detail["detection_challenges"][0]["expected_count"] == 2
     raw = json.dumps(detail)
     for key in cases.PRIVATE_KEYS:
@@ -261,7 +262,7 @@ def test_catalog_storage_tools_ai(client, monkeypatch):
     assert {"vmware", "mobile", "forensics", "wsl", "reversing"} <= tools.keys()
     assert all(isinstance(row["exists"], bool) for tools_in_group in tools.values() for row in tools_in_group)
     ai = ok(client.get("/api/ai/status"))
-    assert len(ai["levels"]) == 4 and ai["benchmark_slot"]["case_id"] == "MOCK-01"
+    assert len(ai["levels"]) == 4 and ai["benchmark_slot"]["case_id"] == "TEST-01"
     assert {p["name"] for p in ai["probes"]} == {"KAPE", "Volatility 3", "tshark", "vmrun", "Splunk REST"}
 
 

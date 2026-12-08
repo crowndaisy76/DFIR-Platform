@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, ExternalLink, RotateCcw, Search,
 } from "lucide-react"
@@ -26,6 +26,7 @@ import { CaseVMControl } from "../components/VMControl"
 import { Scratchpad } from "../components/Scratchpad"
 import { Checkpoints, Detection, Reports } from "./Investigation"
 import { Benchmark } from "./AI"
+import { Walkthrough } from "./Walkthrough"
 
 const modeLabels: [keyof Modes, string][] = [
   ["offline_evidence", "Offline"],
@@ -231,9 +232,9 @@ function CatalogSidebar({ cases }: { cases?: CaseSummary[] }) {
   return (
     <aside className="catalog-sidebar">
       <section className="lab-note">
-        <p>로컬 VMware 복제본과 Docker의 Splunk에서 사건을 조사할 수 있습니다.</p>
-        <a className="text-link" href="#/lab">
-          랩 인프라 및 OS 이미지 보기 <ArrowRight size={14} aria-hidden="true" />
+        <p>로컬 VMware 복제본(Linked Clone)에서 증거를 확인하고, Docker의 Splunk에서 로그를 검색하세요.</p>
+        <a className="text-link" href="#/splunk">
+          Splunk SIEM 콘솔 열기 <ArrowRight size={14} aria-hidden="true" />
         </a>
       </section>
       <section className="dh-card sidebar-card">
@@ -304,6 +305,8 @@ export function Cases() {
   const [solved, setSolved] = useState(true)
   const [stage, setStage] = useState("")
   const all = cases.data ?? []
+  const availableFilters = all.some((c) => c.is_mockup) ? quickFilters : quickFilters.filter((q) => q !== "MOCKUP")
+  const activeQuick = availableFilters.some((q) => q === quick) ? quick : "전체"
   const filtered = all
     .filter((c) => {
       const { done, total } = caseProgress(c)
@@ -311,7 +314,7 @@ export function Cases() {
       const includeStage = complete ? solved : unsolved && (!stage || stage === (done ? "진행 중" : "미시작"))
       return (
         includeStage &&
-        matchesQuick(c, quick) &&
+        matchesQuick(c, activeQuick) &&
         (!track || c.track === track) &&
         (!os || c.target_oses.includes(os)) &&
         (!modes.length || modes.some((k) => c.delivery_modes[k])) &&
@@ -346,8 +349,8 @@ export function Cases() {
               subtitle="분야와 실행 환경을 골라 내게 맞는 사건을 찾아보세요."
             />
             <div className="catalog-quick tags" role="group" aria-label="빠른 필터">
-              {quickFilters.map((q) => (
-                <FilterPill key={q} label={q} selected={quick === q} onClick={() => setQuick(q)} />
+              {availableFilters.map((q) => (
+                <FilterPill key={q} label={q} selected={activeQuick === q} onClick={() => setQuick(q)} />
               ))}
             </div>
             <label className="catalog-search">
@@ -471,16 +474,31 @@ export function Cases() {
   )
 }
 const tabs = ["티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "AI 벤치마크"] as const
+const guideTabs = ["실습 가이드", ...tabs] as const
+type WorkspaceTab = (typeof guideTabs)[number]
 export function Workspace({ id }: { id: string }) {
   const detail = useResource(useCallback(() => api.case(id), [id]))
-  const [tab, setTab] = useState<(typeof tabs)[number]>(tabs[0])
-  const [visited, setVisited] = useState(new Set<(typeof tabs)[number]>([tabs[0]]))
-  function selectTab(next: (typeof tabs)[number]) {
-    setTab(next)
-    setVisited((current) => new Set([...current, next]))
-  }
   const c = detail.data
   const index = c?.manifest.live_environment?.splunk?.index
+  const options: readonly WorkspaceTab[] = c?.walkthrough ? guideTabs : tabs
+  const [selection, setSelection] = useState<WorkspaceTab>()
+  const [visited, setVisited] = useState<Set<WorkspaceTab>>(new Set())
+  const tab = selection && options.includes(selection) ? selection : options[0]
+  const workMain = useRef<HTMLDivElement>(null)
+  function selectTab(name: string) {
+    const next = options.find((option) => option === name)
+    if (!next) return
+    setVisited((current) => new Set([...current, tab]))
+    setSelection(next)
+  }
+  function jumpToTab(name: string) {
+    selectTab(name)
+    requestAnimationFrame(() => {
+      const active = workMain.current?.querySelector<HTMLButtonElement>('.tabs > button[aria-pressed="true"]')
+      active?.focus({ preventScroll: true })
+      active?.scrollIntoView({ block: "start", inline: "nearest" })
+    })
+  }
   return (
     <div className="dh-container">
       <a href="#/cases" className="back-link">
@@ -506,19 +524,27 @@ export function Workspace({ id }: { id: string }) {
             </div>
           </div>
           <div className="workspace">
-            <div className="work-main">
-              <Tabs options={tabs} active={tab} select={selectTab} />
-              {tabs.map(
-                (name, i) =>
-                  visited.has(name) && (
+            <div className="work-main" ref={workMain}>
+              <Tabs options={options} active={tab} select={selectTab} />
+              {options.map(
+                (name) =>
+                  (name === tab || visited.has(name)) && (
                     <div key={name} hidden={tab !== name}>
-                      {i === 0 ? (
+                      {name === "실습 가이드" && c.walkthrough ? (
+                        <Walkthrough
+                          data={c.walkthrough}
+                          checkpoints={c.checkpoints}
+                          detections={c.detection_challenges}
+                          splunkIndex={index}
+                          onJumpTab={jumpToTab}
+                        />
+                      ) : name === "티켓 · 증거물" ? (
                         <Ticket c={c} />
-                      ) : i === 1 ? (
+                      ) : name === "체크포인트" ? (
                         <Checkpoints id={id} items={c.checkpoints} refresh={detail.reload} />
-                      ) : i === 2 ? (
+                      ) : name === "탐지 룰" ? (
                         <Detection id={id} items={c.detection_challenges} refresh={detail.reload} />
-                      ) : i === 3 ? (
+                      ) : name === "IR 보고서" ? (
                         <Reports id={id} latest={c.latest_report} sections={c.remediation_rubric_sections} />
                       ) : (
                         <Benchmark caseId={id} />

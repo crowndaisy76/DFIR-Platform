@@ -2,7 +2,7 @@ from fastapi import APIRouter
 
 from lab.orchestrator.config_loader import Config
 from .. import responses
-from ..services import splunk_service
+from ..services import cases_service, splunk_service
 
 router = APIRouter(prefix="/ai", tags=["AI 실습"])
 
@@ -19,6 +19,8 @@ def status() -> responses.AiStatus:
     names = ["MCP + LangGraph Autonomous Agent", "Hybrid/GraphRAG + Socratic Mentor",
              "Multi-Agent Noise Factory + DFIR Eval", "Colab QLoRA + Triage ML"]
     levels = [dict(level=n, title=title, status="planned") for n, title in enumerate(names, 1)]
-    return dict(levels=levels, probes=probes, benchmark_slot=dict(case_id="MOCK-01", status="planned",
+    ids = cases_service.case_ids()
+    bench_case = ids[0] if ids else "IR-00"
+    return dict(levels=levels, probes=probes, benchmark_slot=dict(case_id=bench_case, status="planned",
                 participants=["human", "agent"], metrics=["ioc_f1", "timeline_accuracy", "elapsed_seconds",
                                                           "hallucination_rate"]))

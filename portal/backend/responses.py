@@ -207,6 +207,7 @@ class CaseDetail(TypedDict):
     manifest: Row
     is_mockup: bool
     ticket_markdown: str
+    walkthrough: Row | None
     checkpoints: list[Checkpoint]
     detection_challenges: list[Challenge]
     remediation_rubric_sections: list[str]

@@ -1,0 +1,127 @@
+case_id: IR-00
+title: "[0단계 가이드] 재무 단말 비표준 스크립트 침투 · 위장 스테이징 · 소용량 유출"
+track: enterprise-ir
+difficulty: beginner
+status: ready
+created_at: "2026-12-08"
+
+delivery_modes:
+  offline_evidence: true
+  live_vm_instance: true
+  live_splunk: true
+
+tools_used:
+  - Splunk
+  - FTK Imager
+  - Autopsy
+  - HxD
+  - KAPE
+  - PECmd
+  - RegistryExplorer
+  - LinkParser
+  - Volatility 3
+  - Wireshark
+  - Autoruns64
+
+mitre_attack:
+  tactics:
+    - Initial Access
+    - Execution
+    - Discovery
+    - Collection
+    - Persistence
+    - Exfiltration
+    - Defense Evasion
+  techniques:
+    - T1204.002
+    - T1059.005
+    - T1036.008
+    - T1560.001
+    - T1547.001
+    - T1041
+    - T1070.004
+
+evidence_artifacts:
+  - id: ev-001
+    type: disk_image
+    filename: IR00_finance_vol.E01
+    size_bytes: 1571028
+    md5: dc0817e9674adf965a9f048e2620d93e
+    sha256: ffd3faafd0704b5a71a8adc55fe8c3df083bdb23ba7b54b39b7e13be69b2a3eb
+    recommended_tools:
+      - FTK Imager
+      - Autopsy
+      - HxD
+    storage:
+      warm_path: D:\DFIR-Platform\evidence-vault\IR-00\IR00_finance_vol.E01
+      gdrive_file_id: ""
+  - id: ev-002
+    type: kape_triage
+    filename: IR00_kape_triage.zip
+    size_bytes: 20524009
+    md5: bd45303ef6811d45179ebb53ca4d6623
+    sha256: de6d1b600d5dfae82ba900e901f0d8f8388705c43fc0164546225dc58c751230
+    recommended_tools:
+      - RegistryExplorer
+      - LinkParser
+      - PECmd
+    storage:
+      warm_path: D:\DFIR-Platform\evidence-vault\IR-00\IR00_kape_triage.zip
+      gdrive_file_id: ""
+  - id: ev-003
+    type: memory_dump
+    filename: IR00_memory.dmp
+    size_bytes: 4294975488
+    md5: 09ccd2b95e012415b4d61c82589750cb
+    sha256: 486d29d28af97b13f838b3c076378fc5be3790a94351c45e9e02ddb09437596d
+    recommended_tools:
+      - Volatility 3
+    storage:
+      warm_path: D:\DFIR-Platform\evidence-vault\IR-00\IR00_memory.dmp
+      gdrive_file_id: ""
+  - id: ev-004
+    type: pcap
+    filename: IR00_capture.pcap
+    size_bytes: 8908
+    md5: 70132ae64fda1e96656e216c5c64d55f
+    sha256: d4691202b9e7cf564e76ebe381dacac8b8904e818e6893b0eeeaaa20e1ce6815
+    recommended_tools:
+      - Wireshark
+      - tshark
+    storage:
+      warm_path: D:\DFIR-Platform\evidence-vault\IR-00\IR00_capture.pcap
+      gdrive_file_id: ""
+  - id: ev-005
+    type: splunk_export
+    filename: IR00_splunk_events.jsonl
+    size_bytes: 235779
+    md5: 989cae466b90d0a36a9e5c444db06aa4
+    sha256: bbb2b06184c6df3b542f8506781a564f761bc673c08635d10fbb8b1baed129f2
+    recommended_tools:
+      - Splunk
+    storage:
+      warm_path: D:\DFIR-Platform\evidence-vault\IR-00\IR00_splunk_events.jsonl
+      gdrive_file_id: ""
+
+live_environment:
+  splunk:
+    index: case_ir_00
+    time_range_utc:
+      earliest: "2026-12-08T05:56:56Z"
+      latest: "2026-12-08T05:59:29Z"
+    export_archive: D:\DFIR-Platform\evidence-vault\IR-00\IR00_splunk_events.jsonl
+  vm_instances:
+    - name: ir00-wkstn01
+      os: windows
+      role: compromised-finance-workstation
+      template_id: ir00-wkstn01
+      golden_image:
+        vmware_vmx: D:\DFIR-Platform\golden-images\IR-00\ir00-wkstn01\ir00-wkstn01.vmx
+        snapshot_name: post-incident
+      resources:
+        vcpu: 2
+        ram_mb: 4096
+      access:
+        protocol: rdp
+        credentials_hint: "로컬 계정 dfiradmin (비밀번호는 D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt의 win10-22h2-base 항목 참조)"
+      active_persistence: true

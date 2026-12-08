@@ -1,0 +1,146 @@
+# IR-00 · 0단계 전 과정 따라하기 실전 가이드 (`쑥갓 농장`)
+
+이 문서는 **쑥갓 농장 (`Ssukgat Farm`)** 플랫폼의 전체 DFIR 파이프라인을 처음부터 끝까지 직접 손으로 경험하기 위한 **0단계 온보딩 실전 가이드**입니다. 포털 사건 상세 화면의 **`실습 가이드`** 탭에서도 동일한 내용을 대화형 체크리스트·원클릭 복사 UI로 보실 수 있습니다.
+
+- **대상 사건**: `IR-00` — 재무 단말(`win10-22h2-base`) 비표준 스크립트 침투 · 위장 스테이징 · 소용량 유출
+- **예상 소요 시간**: 약 50분
+- **원본 증거 보관함 (Warm HDD)**: `D:\DFIR-Platform\evidence-vault\IR-00\`
+- **분석 작업 폴더 (Hot NVMe)**: `C:\dfir-hot\active-analysis\IR-00\`
+- **Splunk 전용 인덱스**: `case_ir_00` (`407`건 실제 Windows Sysmon/Security + HTTP 로그)
+- **골든 VM 이미지**: `D:\DFIR-Platform\golden-images\IR-00\ir00-wkstn01\ir00-wkstn01.vmx` (`@post-incident`)
+
+---
+
+## Step 0. 사건 접수 및 작업 공간 준비 (3분)
+
+1. 포털(`http://127.0.0.1:8001/#/cases/IR-00`)의 **`티켓 · 증거물`** 탭에서 사건 개요와 승인된 정상 작업(`CHG-2026-0412`)을 확인합니다.
+   - 승인된 정상 작업(오탐 구분 기준): `C:\ProgramData\ITOps\asset-audit.ps1`, `POST /telemetry/heartbeat` (`ITOps-AssetAgent/2.1`), `ITOps-WeeklyAssetAudit`, `E:\Finance\Archive\Q3_Audit_Backup.zip`.
+2. PowerShell에서 NVMe 핫 작업 폴더를 만들고 원시 증거 5종을 확인합니다:
+   ```powershell
+   New-Item -ItemType Directory -Force "C:\dfir-hot\active-analysis\IR-00" | Out-Null
+   Get-ChildItem "D:\DFIR-Platform\evidence-vault\IR-00" | Select-Object Name, Length
+   ```
+
+---
+
+## Step 1. 증거 무결성 검증 — Chain of Custody (3분, `Q1`)
+
+- **도구**: PowerShell `Get-FileHash` 또는 `C:\Program Files\AccessData\FTK Imager\FTK Imager.exe`
+- **명령어**:
+  ```powershell
+  Get-FileHash "D:\DFIR-Platform\evidence-vault\IR-00\IR00_finance_vol.E01" -Algorithm SHA256
+  Get-FileHash "D:\DFIR-Platform\evidence-vault\IR-00\IR00_finance_vol.E01" -Algorithm MD5
+  ```
+- **검증**: 출력된 해시가 포털 Chain of Custody 표와 일치하는지 확인하고, SHA-256 앞 16자리를 **`체크포인트` → `Q1`**에 제출합니다.
+
+---
+
+## Step 2. Splunk SIEM 초기 트리아지 (8분, `Q2`)
+
+- **도구**: 포털 **`Splunk SIEM`** (`http://127.0.0.1:8001/#/splunk?index=case_ir_00`)
+1. 먼저 **`저장된 탐지 룰`** 탭에서 기존 `dfir_base` 기본 룰(`DFIR-WIN-T1059.001`, `DFIR-WIN-T1053.005`, `DFIR-NET-T1041`)의 조건을 확인합니다. PowerShell 인코딩·예약 작업·100 MiB 대용량 급증만 탐지하므로 이번 공격은 모두 미탐이 됩니다.
+2. **`SPL 검색`** 탭에서 `case_ir_00`을 선택하고 아래 쿼리를 차례로 실행(`Ctrl+Enter`)합니다:
+   ```spl
+   index=case_ir_00 | spath | stats count by sourcetype EventCode
+   ```
+   ```spl
+   index=case_ir_00 EventCode=1 | spath | search CommandLine="*Downloads*" OR CommandLine="*Public\Documents*" OR CommandLine="*thumb_cache*" OR CommandLine="*upload/sync*" | sort 0 _time | table _time EventCode event_uid ProcessId Image ParentImage CommandLine
+   ```
+   ```spl
+   index=case_ir_00 EventCode=13 | spath | table _time event_uid Image TargetObject Details
+   ```
+   ```spl
+   index=case_ir_00 sourcetype="ir00:http" | spath | sort 0 _time | table _time event_uid src_ip dest_ip dest_port method uri user_agent bytes_in payload_sha256
+   ```
+3. Downloads 폴더의 `Q4_Invoice_Review_2026.vbs`를 실행한 프로세스 이름을 **`체크포인트` → `Q2`**에 제출합니다.
+
+---
+
+## Step 3. 디스크 삭제 복원 · 파일 시그니처 · KAPE 트리아지 분석 (12분, `Q3`, `Q4`)
+
+- **도구**: `FTK Imager`, `HxD`, `RegistryExplorer`, `LinkParser`, `PECmd`
+1. **FTK Imager (`C:\Program Files\AccessData\FTK Imager\FTK Imager.exe`)**:
+   - `File` → `Add Evidence Item` → `Image File` → `D:\DFIR-Platform\evidence-vault\IR-00\IR00_finance_vol.E01` 열기.
+   - `Partition 1` → `FINANCE_VOL [NTFS]` → `[root]` → `Temp` 폴더에서 빨간 X(삭제 표시) 파일을 우클릭 → `Export Files`로 `C:\dfir-hot\active-analysis\IR-00\recovered`에 추출합니다.
+2. **HxD (`C:\Program Files\HxD\HxD.exe`)**:
+   - 추출한 삭제 파일을 HxD로 열어 첫 4바이트가 JPEG(`FF D8 FF`)가 아닌 **`50 4B 03 04` (`PK..` = ZIP)**임을 확인합니다.
+   - 추출 파일 해시 확인 및 압축 해제:
+     ```powershell
+     $rec = "C:\dfir-hot\active-analysis\IR-00\recovered\thumb_cache_04.jpg"
+     Get-FileHash $rec -Algorithm SHA256
+     Copy-Item $rec "C:\dfir-hot\active-analysis\IR-00\recovered\extracted.zip" -Force
+     Expand-Archive "C:\dfir-hot\active-analysis\IR-00\recovered\extracted.zip" -DestinationPath "C:\dfir-hot\active-analysis\IR-00\recovered\unzipped" -Force
+     Get-ChildItem "C:\dfir-hot\active-analysis\IR-00\recovered\unzipped"
+     ```
+   - 삭제 파일명과 실제 포맷을 **`체크포인트` → `Q3`**에 제출합니다.
+3. **KAPE 트리아지 압축 해제**:
+   ```powershell
+   Expand-Archive "D:\DFIR-Platform\evidence-vault\IR-00\IR00_kape_triage.zip" -DestinationPath "C:\dfir-hot\active-analysis\IR-00\kape" -Force
+   ```
+4. **RegistryExplorer (`D:\Tools\RegistryExplorer\RegistryExplorer.exe`)**:
+   - `File` → `Load hive` → `C:\dfir-hot\active-analysis\IR-00\kape\C\Windows\System32\config\DEFAULT` 열기.
+   - `Software\Microsoft\Windows\CurrentVersion\Run`에서 악성 자동 실행 값 이름을 확인해 **`체크포인트` → `Q4`**에 제출합니다.
+5. **LinkParser (`D:\Tools\LinkParser\LinkParser.exe`) & PECmd (`D:\Tools\PECmd\PECmd.exe`)**:
+   - `LinkParser`로 `C:\dfir-hot\active-analysis\IR-00\kape\C\Users\dfiradmin\Downloads\Q4_Invoice_Review_2026.lnk`의 타깃·실행 인자를 확인합니다.
+   - `PECmd`로 프리페치 실행 기록을 확인합니다:
+     ```powershell
+     & "D:\Tools\PECmd\PECmd.exe" -f "C:\dfir-hot\active-analysis\IR-00\kape\C\Windows\prefetch\CMD.EXE-0BD30981.pf"
+     ```
+
+---
+
+## Step 4. Volatility 3 메모리 포렌식 (6분, `Q5`)
+
+- **도구**: `D:\Tools\volatility3\vol.exe`
+- **명령어**:
+  ```powershell
+  & "D:\Tools\volatility3\vol.exe" -f "D:\DFIR-Platform\evidence-vault\IR-00\IR00_memory.dmp" windows.pstree | Select-String -Pattern "cmd.exe|ping.exe"
+  & "D:\Tools\volatility3\vol.exe" -f "D:\DFIR-Platform\evidence-vault\IR-00\IR00_memory.dmp" windows.cmdline | Select-String -Pattern "sync_monitor"
+  ```
+- **검증**: `sync_monitor.cmd`를 실행 중인 `cmd.exe`의 PID를 **`체크포인트` → `Q5`**에 제출합니다.
+
+---
+
+## Step 5. Wireshark 네트워크 패킷 분석 (6분, `Q6`)
+
+- **도구**: `C:\Program Files\Wireshark\Wireshark.exe` / `tshark.exe`
+1. `Wireshark`로 `D:\DFIR-Platform\evidence-vault\IR-00\IR00_capture.pcap`을 열고 디스플레이 필터에 `http.request.method == "POST"`를 입력합니다.
+2. 승인된 정상 하트비트(`/telemetry/heartbeat`, `ITOps-AssetAgent/2.1`)와 악성 업로드 패킷을 구분하고, 악성 패킷을 우클릭 → `Follow` → `HTTP Stream`으로 `PK..` ZIP 바디를 확인합니다.
+3. CLI 요약 확인:
+   ```powershell
+   & "C:\Program Files\Wireshark\tshark.exe" -r "D:\DFIR-Platform\evidence-vault\IR-00\IR00_capture.pcap" -Y "http.request" -T fields -e frame.number -e ip.src -e ip.dst -e tcp.dstport -e http.request.method -e http.request.uri -e http.user_agent
+   ```
+4. 악성 POST 요청의 목적지 URI(쿼리 포함)를 **`체크포인트` → `Q6`**에 제출합니다.
+
+---
+
+## Step 6. 라이브 VM 인스턴스 현장 점검 (6분)
+
+1. 포털 우측 **`VM 인스턴스`** 카드에서 **`인스턴스 생성하기 (Linked Clone)`** → `생성 후 시작`을 선택해 `ir00-wkstn01`을 실행합니다.
+2. VMware Workstation에서 `dfiradmin` 계정(`D:\DFIR-Platform\base-templates\LOCAL_CREDENTIALS.txt`의 `win10-22h2-base` 비밀번호)으로 로그인해 `Downloads\Q4_Invoice_Review_2026.lnk`, `C:\Users\Public\Documents\winupdate_sync.cmd`, `sync_monitor.cmd`, 그리고 `Autoruns64`의 `OneDriveHealthSync` 항목을 직접 확인합니다.
+3. 점검 후 포털 우측 **`VM 인스턴스`** 카드에서 `종료` → `삭제`로 핫 스토리지(`C:\dfir-hot\active-vms`)를 정리합니다.
+
+---
+
+## Step 7. Detection Engineering — 신규 Splunk 탐지 룰 작성 및 TP/FP 채점 (10분, `DET-01`, `DET-02`)
+
+포털 **`탐지 룰`** 탭에서 기존 기본 룰의 사각지대를 메우는 신규 SPL을 작성해 실제 `dfir-splunk`에서 채점(`Ctrl+Enter`)하고, PASS 후 **`이 룰을 Splunk dfir_base에 저장`**을 클릭합니다.
+
+- **`DET-01` (비표준 VBS 로더 · 위장 압축 · Run 키 지속성 — TP 3, FP 0)**:
+  ```spl
+  index=case_ir_00 | spath | where (EventCode="1" AND ((like(lower(Image), "%wscript.exe") AND like(lower(CommandLine), "%downloads%.vbs%")) OR (like(lower(Image), "%tar.exe") AND like(lower(CommandLine), "%thumb_cache_04%")))) OR (EventCode="13" AND like(lower(TargetObject), "%onedrivehealthsync%")) | table _time host EventCode event_uid Image CommandLine TargetObject Details
+  ```
+- **`DET-02` (소용량 HTTP POST 유출 — TP 2, FP 0, 정상 `/telemetry/heartbeat` 제외)**:
+  ```spl
+  index=case_ir_00 | spath | where (sourcetype="ir00:sysmon" AND EventCode="1" AND like(lower(Image), "%curl.exe") AND like(lower(CommandLine), "%/upload/sync%")) OR (sourcetype="ir00:http" AND method="POST" AND uri_path!="/telemetry/heartbeat" AND like(user_agent, "%SsukgatSync%")) | table _time host sourcetype event_uid uri user_agent bytes_in payload_sha256 CommandLine
+  ```
+
+---
+
+## Step 8. PICERL IR 보고서 제출 및 작업 공간 정리 (5분)
+
+1. 포털 **`IR 보고서`** 탭에 Root Cause, UTC 타임라인, IOC, 확산 차단(단말 격리·`10.10.10.1:8443` 차단·PID 종료), 원인 제거(Run 키·배치 스크립트·바로가기 제거), 복구 및 교훈(`wscript` 통제·`DET-01`/`DET-02` 배포·유출 급여/계좌 대응)을 작성해 저장하고 루브릭 100% 충족을 확인합니다.
+2. 임시 분석 폴더를 비워 NVMe SSD를 정리합니다:
+   ```powershell
+   Remove-Item -Recurse -Force "C:\dfir-hot\active-analysis\IR-00" -ErrorAction SilentlyContinue
+   ```

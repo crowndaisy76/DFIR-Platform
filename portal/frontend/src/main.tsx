@@ -6,14 +6,12 @@ import { useResource } from "./api/hooks"
 import { Diagnostic, ErrorBoundary } from "./components/UI"
 import { Cases, Workspace } from "./views/Cases"
 import { Splunk } from "./views/Splunk"
-import { Lab } from "./views/Lab"
 import { AiLab } from "./views/AI"
 import "./styles.css"
 
 const pages = [
   { id: "cases", label: "사건 목록" },
   { id: "splunk", label: "Splunk SIEM" },
-  { id: "lab", label: "랩 인프라" },
   { id: "ai", label: "AI Lab" },
 ]
 function CaseRoute({ id }: { id: string }) {
@@ -126,8 +124,6 @@ function App() {
             )
           ) : page.id === "splunk" ? (
             <Splunk key={hash} initialIndex={new URLSearchParams(query).get("index")} />
-          ) : page.id === "lab" ? (
-            <Lab />
           ) : (
             <AiLab />
           )}

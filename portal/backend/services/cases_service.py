@@ -114,9 +114,15 @@ def get_case_detail(case_id: str):
                                    last_eval=json.loads(last[0]) if last else None))
         note = conn.execute("SELECT content FROM case_notes WHERE case_id=?", (case_id,)).fetchone()
         last = conn.execute("SELECT * FROM ir_reports WHERE case_id=? ORDER BY id DESC LIMIT 1", (case_id,)).fetchone()
-    ticket = checked_path(folder(case_id) / "ticket.md").read_text(encoding="utf-8-sig")
+    case_dir = folder(case_id)
+    ticket = checked_path(case_dir / "ticket.md").read_text(encoding="utf-8-sig")
+    walkthrough = None
+    wt_path = case_dir / "walkthrough.json"
+    if wt_path.is_file():
+        walkthrough = json.loads(checked_path(wt_path).read_text(encoding="utf-8-sig"))
     return public(dict(manifest=manifest, is_mockup=manifest["title"].startswith("[MOCKUP]"), ticket_markdown=ticket,
-                       checkpoints=checkpoints, detection_challenges=challenges, notes=note[0] if note else "",
+                       walkthrough=walkthrough, checkpoints=checkpoints, detection_challenges=challenges,
+                       notes=note[0] if note else "",
                        remediation_rubric_sections=[k for k in grading.REPORT_SECTIONS if k in truth["remediation_rubric"]],
                        latest_report=report_view(last) if last else None))
 

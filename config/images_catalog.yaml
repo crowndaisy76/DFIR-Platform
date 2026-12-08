@@ -244,6 +244,24 @@ windows:
   linked_clone_smoke_test: pass
   notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997). Linked boot, VMware Tools and guest
     IP verified.
+- id: ir00-wkstn01
+  os_family: windows
+  os_version: Windows 10 Enterprise 22H2 (IR-00 Post-Incident Golden)
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\DFIR-Platform\golden-images\IR-00\ir00-wkstn01\ir00-wkstn01.vmx
+  size_gb: 16.729
+  size_bytes: 16729000000
+  guest_os: windows9-64
+  ram_mib: 4096
+  vcpus: 2
+  base_snapshot: post-incident
+  snapshot_names:
+  - post-incident
+  snapshot_count: 1
+  linked_clone_ready: true
+  linked_clone_smoke_test: pass
+  notes: Standalone post-incident golden VM for Stage 0 walkthrough case IR-00 (contains live persistence Run key, LNK artifact, Prefetch, and EVTX).
 linux:
 - id: linux-debian12
   os_family: linux

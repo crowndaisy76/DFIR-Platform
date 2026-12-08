@@ -132,10 +132,48 @@ export interface Report extends ReportInput {
   }
 }
 export type ReportSummary = Omit<Report, "iocs"> & { iocs?: string }
+export interface WalkthroughTool {
+  name: string
+  path: string
+}
+export interface WalkthroughAction {
+  heading: string
+  body: string
+  command?: string
+  command_lang?: string
+  tip?: string
+}
+export interface WalkthroughStep {
+  step_number: number
+  id: string
+  short_label: string
+  phase_label: string
+  title: string
+  duration_minutes: number
+  goal: string
+  tools: WalkthroughTool[]
+  actions: WalkthroughAction[]
+  what_to_observe: string[]
+  checkpoint_ids: string[]
+  detection_ids: string[]
+  jump_tab?: string
+  jump_splunk?: boolean
+  why_it_matters: string
+}
+export interface WalkthroughData {
+  case_id: string
+  title: string
+  subtitle: string
+  estimated_minutes: number
+  working_dir_hint: string
+  evidence_vault_path: string
+  steps: WalkthroughStep[]
+}
 export interface CaseDetail {
   manifest: Manifest
   is_mockup: boolean
   ticket_markdown: string
+  walkthrough?: WalkthroughData | null
   checkpoints: Checkpoint[]
   detection_challenges: Challenge[]
   remediation_rubric_sections: string[]
