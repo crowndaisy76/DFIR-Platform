@@ -26,30 +26,49 @@ export const valueText = (v: Json | undefined): string =>
 export const cleanTitle = (s: string) => s.replace(/^\[MOCKUP\]\s*/i, "")
 export const difficulty = (s: string) =>
   ({ beginner: "초급", intermediate: "중급", advanced: "고급" })[s] ?? s
-const tiers: Record<string, { rank: string; fill: string; edge: string }> = {
-  beginner: { rank: "1", fill: "#59a96a", edge: "#4d9a34" },
-  intermediate: { rank: "2", fill: "#cd7f57", edge: "#ac6444" },
-  advanced: { rank: "3", fill: "#d99b26", edge: "#b27c19" },
+const leafBlade = "M13 20c-3-.4-6-2-7-5 1.5.1 3 .7 4 1-1.6-1.5-4.3-3.8-4.7-6.4 1.8.3 3.4 1.3 4.8 2.4-1.5-2.2-2.3-4.8-2.1-6.5 1.7.7 3.1 2.5 4.1 4 .1-2.7.6-5 2.3-7.1 1.2 2.2 1.3 4.7.7 7.2 1.4-1.7 3.2-3 4.7-3.5-.3 2.4-1.6 4.6-3.2 6.5 1.7-.9 3.5-1.6 5.1-1.7-.8 2.8-3 4.8-5.8 6.2 1.5-.3 3-.5 4.1-.3-1.6 2.3-4.1 3.3-7 3.2Z"
+const growthStages: Record<string, { label: string; ink: string; ground: string; edge: string }> = {
+  beginner: { label: "초급 · 새싹 Lv.1", ink: "#3d8c4b", ground: "#eaf6e7", edge: "#bde0be" },
+  intermediate: { label: "중급 · 쑥갓 잎 Lv.2", ink: "#2e6f40", ground: "#dff2df", edge: "#9ec9a6" },
+  advanced: { label: "고급 · 쑥갓 단 Lv.3", ink: "#1b4728", ground: "#cfead0", edge: "#7db589" },
 }
-export function TierShield({ difficulty: level, size = 24 }: { difficulty: string; size?: number }) {
-  const { rank, fill, edge } = tiers[level] ?? { rank: "–", fill: "#8b96a6", edge: "#697586" }
+export function GrowthBadge({ difficulty: level, size = 26 }: { difficulty: string; size?: number }) {
+  const { label, ink, ground, edge } = growthStages[level] ?? {
+    label: difficulty(level) || "난이도 미정",
+    ink: "var(--text-muted)",
+    ground: "var(--bg-subtle)",
+    edge: "var(--border)",
+  }
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 28 30"
-      role="img"
-      aria-label={difficulty(level) || "난이도 미정"}
-    >
-      <path d="M14 1.5 25 6v14.8L14 28.5 3 22V6Z" fill={fill} stroke={edge} strokeWidth="1.5" />
-      <path d="m14 2 10 4.4L14 11 4 6.4Z" fill="white" opacity=".32" />
-      <path d="M4 7.5 8.5 11v9L14 27 4 21.5Z" fill="white" opacity=".19" />
-      <text x="14.5" y="20.8" fill="white" fontSize="15" fontWeight="800" textAnchor="middle">
-        {rank}
-      </text>
+    <svg width={size} height={size} viewBox="0 0 26 26" role="img" aria-label={label} fill={ink}>
+      <title>{label}</title>
+      <rect x=".5" y=".5" width="25" height="25" rx="7" fill={ground} stroke={edge} />
+      {level === "beginner" ? (
+        <>
+          <path d="M13 15C7 16 5 12 4 8c5 0 9 2 9 7Zm0-2c0-6 4-8 9-9-1 6-4 10-9 9Z" />
+          <path d="M13 21v-7l4-5" fill="none" stroke={ink} strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      ) : level === "intermediate" ? (
+        <>
+          <path d={leafBlade} />
+          <path d="m12 23 2-16" stroke={ink} strokeWidth="1.4" strokeLinecap="round" />
+          <path d="m12.6 18 1.1-8" stroke={ground} fill="none" strokeLinecap="round" />
+        </>
+      ) : level === "advanced" ? (
+        <g strokeLinecap="round">
+          <path d={leafBlade} transform="translate(10 17) rotate(-29) scale(.43 .67) translate(-13 -20)" />
+          <path d={leafBlade} transform="translate(16 17) rotate(29) scale(.43 .67) translate(-13 -20)" />
+          <path d={leafBlade} transform="translate(13 16) scale(.43 .75) translate(-13 -20)" />
+          <path d="m10 17 4 6m-1-8v8m3-6-4 6" fill="none" stroke={ink} strokeWidth="1.3" />
+          <path d="m11 20 4 .5" fill="none" stroke={edge} strokeWidth="1.5" />
+        </g>
+      ) : (
+        <path d="M9 13h8" fill="none" stroke={ink} strokeWidth="2" />
+      )}
     </svg>
   )
 }
+export const TierShield = GrowthBadge
 const technicalValue =
   /(\b(?:\d{4}-\d\d-\d\d[ T])?\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|\s*UTC)?\b|\b(?:[\da-f]{64}|[\da-f]{32})\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:Event(?:\s*ID|Code)|PID)\s*[=:]?\s*\d+\b)/i
 export function TechnicalText({ text }: { text: string }) {
@@ -70,7 +89,7 @@ export function Diagnostic({ message, retry }: { message?: string; retry?: () =>
   if (!message) return null
   return (
     <div className="diagnostic" role="alert">
-      <AlertCircle size={16} />
+      <AlertCircle size={16} aria-hidden="true" />
       <span>{message}</span>
       {retry && <button onClick={retry}>다시 시도</button>}
     </div>
@@ -79,7 +98,7 @@ export function Diagnostic({ message, retry }: { message?: string; retry?: () =>
 export function Empty({ children }: { children: ReactNode }) {
   return (
     <div className="empty">
-      <Inbox size={19} />
+      <Inbox size={19} aria-hidden="true" />
       <span>{children}</span>
     </div>
   )
@@ -103,7 +122,7 @@ export function Load({
 export function Reload({ onClick, busy }: { onClick: () => void; busy?: boolean }) {
   return (
     <button onClick={onClick} disabled={busy}>
-      <RefreshCw size={14} />
+      <RefreshCw size={14} aria-hidden="true" />
       새로 고침
     </button>
   )
@@ -177,7 +196,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
       <div className="panel-head">
         <h2>{title}</h2>
         <button className="icon-btn" onClick={close} aria-label="닫기">
-          <X size={16} />
+          <X size={16} aria-hidden="true" />
         </button>
       </div>
       <div className="padded">{children}</div>
@@ -203,7 +222,7 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
           }
         }}
       >
-        {status === "복사됨" ? <Check size={13} /> : <Copy size={13} />}
+        {status === "복사됨" ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
       </button>
       <small role="status">{status}</small>
     </div>

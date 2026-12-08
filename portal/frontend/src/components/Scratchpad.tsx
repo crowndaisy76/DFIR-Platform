@@ -92,11 +92,11 @@ export function Scratchpad({ id, initial }: { id: string; initial: string }) {
       />
       <div className="between">
         <small role="status" className="scratch-status">
-          <i className={"dot " + (status === "저장됨" ? "good" : "")} />
+          <i aria-hidden="true" className={"dot " + (status === "저장됨" ? "good" : "")} />
           {status}
         </small>
         <button onClick={() => void save()} disabled={status === "저장 중…"}>
-          <Save size={13} />
+          <Save size={13} aria-hidden="true" />
           메모 저장
         </button>
       </div>

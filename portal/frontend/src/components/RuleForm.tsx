@@ -61,7 +61,7 @@ export function RuleForm({
         </label>
         <Diagnostic message={action.error} />
         <button className="primary" disabled={action.busy || !title.trim() || !query.trim()}>
-          <Save size={14} />
+          <Save size={14} aria-hidden="true" />
           {action.busy ? "저장 중…" : "탐지 룰 저장"}
         </button>
       </form>

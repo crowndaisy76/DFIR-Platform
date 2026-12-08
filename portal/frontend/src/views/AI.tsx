@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react"
+import { ArrowUpRight, CircleAlert, CircleCheck, CircleHelp, CirclePlay, Clock3, Eye } from "lucide-react"
 import { api } from "../api/client"
 import { useResource } from "../api/hooks"
 import { Badge, Header, Load, Panel, Reload } from "../components/UI"
@@ -22,7 +22,20 @@ const meanings: Record<string, string> = {
   elapsed_seconds: "조사에 걸린 시간",
   hallucination_rate: "근거로 뒷받침할 수 없는 주장의 비율",
 }
-const status = (s: string) => ({ planned: "연동 예정", ready: "준비됨", running: "실행 중" })[s] ?? s
+const levelStatuses = new Map([
+  ["planned", { label: "연동 예정", tone: "warn", Icon: Clock3 }],
+  ["ready", { label: "준비됨", tone: "good", Icon: CircleCheck }],
+  ["running", { label: "실행 중", tone: "good", Icon: CirclePlay }],
+])
+function LevelStatus({ status }: { status: string }) {
+  const { label, tone, Icon } = levelStatuses.get(status) ?? { label: status, tone: "tag", Icon: CircleHelp }
+  return (
+    <Badge tone={tone}>
+      <Icon aria-hidden="true" size={14} />
+      {label}
+    </Badge>
+  )
+}
 function Comparison({ slot }: { slot: BenchmarkSlot }) {
   return (
     <div className="ai-comparison table-scroll">
@@ -61,7 +74,15 @@ export function Benchmark({ caseId }: { caseId: string }) {
   const slot = resource.data?.benchmark_slot
   return (
     <div className="ai-benchmark stack">
-      <Panel title="Human vs AI · Level 1" action={<Badge tone="warn">미리보기</Badge>}>
+      <Panel
+        title="Human vs AI · Level 1"
+        action={
+          <Badge tone="warn">
+            <Eye aria-hidden="true" size={14} />
+            미리보기
+          </Badge>
+        }
+      >
         <div className="ai-benchmark-intro padded">
           <strong className="ai-case-id mono">{caseId}</strong>
           <p>
@@ -78,7 +99,7 @@ export function Benchmark({ caseId }: { caseId: string }) {
             </p>
           ))}
       </Panel>
-      <Panel title="Socratic Mentor · Level 2" action={<Badge tone="warn">연동 예정</Badge>}>
+      <Panel title="Socratic Mentor · Level 2" action={<LevelStatus status="planned" />}>
         <div className="padded stack">
           <p>멘토는 분석가가 찾은 증거를 바탕으로 다음에 확인할 질문을 제안합니다.</p>
           <label>
@@ -114,7 +135,7 @@ export function AiLab() {
                 <article className="ai-level" key={l.level}>
                   <div className="between">
                     <span className="ai-level-label mono">AI LEVEL {l.level}</span>
-                    <Badge tone={l.status === "planned" ? "warn" : "good"}>{status(l.status)}</Badge>
+                    <LevelStatus status={l.status} />
                   </div>
                   <h3>{l.title}</h3>
                   <p>{lessons[l.level]}</p>
@@ -142,7 +163,14 @@ export function AiLab() {
                         <code>{p.path}</code>
                       </td>
                       <td>
-                        <Badge tone={p.ready ? "good" : "bad"}>{p.ready ? "준비됨" : "확인 필요"}</Badge>
+                        <Badge tone={p.ready ? "good" : "bad"}>
+                          {p.ready ? (
+                            <CircleCheck aria-hidden="true" size={14} />
+                          ) : (
+                            <CircleAlert aria-hidden="true" size={14} />
+                          )}
+                          {p.ready ? "준비됨" : "확인 필요"}
+                        </Badge>
                       </td>
                     </tr>
                   ))}
@@ -151,7 +179,7 @@ export function AiLab() {
             </div>
           </Panel>
           <Panel
-            title="사건 벤치마크"
+            title="Human vs AI 벤치마크"
             action={
               <a
                 className="text-link mono"

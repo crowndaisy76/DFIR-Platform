@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react"
-import { ArrowLeft, ArrowUpRight, ChevronRight, ExternalLink, RotateCcw, Search } from "lucide-react"
+import {
+  ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, ExternalLink, RotateCcw, Search,
+} from "lucide-react"
 import Markdown, { RuleType } from "markdown-to-jsx"
 import { api } from "../api/client"
 import { useResource } from "../api/hooks"
@@ -11,6 +13,7 @@ import {
   CopyValue,
   difficulty,
   Empty,
+  GrowthBadge,
   Header,
   Load,
   Meter,
@@ -18,7 +21,6 @@ import {
   Reload,
   Tabs,
   TechnicalText,
-  TierShield,
 } from "../components/UI"
 import { CaseVMControl } from "../components/VMControl"
 import { Scratchpad } from "../components/Scratchpad"
@@ -84,6 +86,7 @@ function compareCases(a: CaseSummary, b: CaseSummary, order: (typeof orders)[num
 function FilterPill({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   return (
     <button type="button" className="filter-pill" aria-pressed={selected} onClick={onClick}>
+      {selected && <Check size={12} aria-hidden="true" />}
       {label}
     </button>
   )
@@ -101,7 +104,7 @@ function CaseTags({ c }: { c: CaseSummary }) {
 }
 function ChallengeTable({ cases }: { cases: CaseSummary[] }) {
   return (
-    <div className="table-scroll">
+    <div className="table-scroll sf-case-list">
       <table className="case-table">
         <thead>
           <tr>
@@ -122,7 +125,7 @@ function ChallengeTable({ cases }: { cases: CaseSummary[] }) {
               >
                 <td>
                   <div className="challenge-info">
-                    <TierShield difficulty={c.difficulty} />
+                    <GrowthBadge difficulty={c.difficulty} />
                     <div>
                       <a className="challenge-title" href={caseHref(c.case_id)}>
                         {cleanTitle(c.title)}
@@ -149,7 +152,7 @@ function ChallengeTable({ cases }: { cases: CaseSummary[] }) {
                 <td>
                   <div className="delivery-cell">
                     <ModesList modes={c.delivery_modes} />
-                    <ChevronRight size={14} />
+                    <ChevronRight size={14} aria-hidden="true" />
                   </div>
                 </td>
               </tr>
@@ -163,15 +166,21 @@ function ChallengeTable({ cases }: { cases: CaseSummary[] }) {
 function Dashboard({ cases }: { cases: CaseSummary[] }) {
   return (
     <div className="stack large">
-      <div className="workflow-banner">
-        <div>
-          <h1>침해사고 분석 대시보드</h1>
-          <p>Offline 증거에서 찾은 흔적을 Live VM에서 확인하고, Splunk 탐지 룰로 검증하세요.</p>
+      <section className="sf-farm-banner">
+        <img
+          src="/brand/ssukgat-farm-banner.webp"
+          alt="햇살이 비치는 쑥갓 농장 온실 재배상 일러스트"
+          width="1280"
+          height="714"
+        />
+        <div className="sf-banner-copy">
+          <h1>쑥갓 농장 침해사고 분석 대시보드</h1>
+          <p>오프라인 증거에서 찾은 흔적을 라이브 VM에서 확인하고, Splunk 탐지 룰로 검증하세요.</p>
+          <a className="button primary" href="#/splunk">
+            Splunk SIEM 열기 <ArrowRight size={14} aria-hidden="true" />
+          </a>
         </div>
-        <a className="button primary" href="#/splunk">
-          Splunk SIEM 열기 <ChevronRight size={14} />
-        </a>
-      </div>
+      </section>
       <section>
         <h2 className="card-list-title">분석할 사건</h2>
         <div className="challenge-cards">
@@ -180,7 +189,7 @@ function Dashboard({ cases }: { cases: CaseSummary[] }) {
             return (
               <a className="dh-card challenge-card" href={caseHref(c.case_id)} key={c.case_id}>
                 <div className="challenge-info">
-                  <TierShield difficulty={c.difficulty} />
+                  <GrowthBadge difficulty={c.difficulty} />
                   <strong>{cleanTitle(c.title)}</strong>
                 </div>
                 <div className="between">
@@ -215,13 +224,16 @@ function CatalogSidebar({ cases }: { cases?: CaseSummary[] }) {
     }
   })
   progress.push({ label: "Detection Rules", done: rules, total: ruleTotal })
-  const percent = Math.round(100 * fraction(checkpoints + rules, sum("checkpoints_total") + ruleTotal))
+  const done = checkpoints + rules
+  const total = sum("checkpoints_total") + ruleTotal
+  const percent = Math.round(100 * fraction(done, total))
+  const stage = !cases ? "진행률 미확인" : done === 0 ? "새싹 단계" : done === total ? "수확 완료" : "생육 중"
   return (
     <aside className="catalog-sidebar">
       <section className="lab-note">
-        <p>로컬 VMware 복제본(Linked Clone)과 Docker의 Splunk를 연결해 사건을 조사할 수 있습니다.</p>
+        <p>로컬 VMware 복제본과 Docker의 Splunk에서 사건을 조사할 수 있습니다.</p>
         <a className="text-link" href="#/lab">
-          랩 인프라 및 OS 이미지 보기 <ChevronRight size={14} />
+          랩 인프라 및 OS 이미지 보기 <ArrowRight size={14} aria-hidden="true" />
         </a>
       </section>
       <section className="dh-card sidebar-card">
@@ -254,7 +266,7 @@ function CatalogSidebar({ cases }: { cases?: CaseSummary[] }) {
             role="img"
             aria-label={"전체 진행률 " + (cases ? percent + "%" : "미확인")}
           >
-            <circle cx="60" cy="60" r="51" fill="none" stroke="var(--bg-tag)" strokeWidth="9" />
+            <circle cx="60" cy="60" r="51" fill="none" stroke="var(--progress-track)" strokeWidth="9" />
             {percent > 0 && (
               <circle
                 cx="60"
@@ -272,13 +284,13 @@ function CatalogSidebar({ cases }: { cases?: CaseSummary[] }) {
               {cases ? percent + "%" : "—"}
             </text>
           </svg>
-          <figcaption>전체 진행률</figcaption>
+          <figcaption>{stage}</figcaption>
         </figure>
       </section>
     </aside>
   )
 }
-const catalogTabs = ["문제 탐색", "대시보드"] as const
+const catalogTabs = ["사건 탐색", "대시보드"] as const
 export function Cases() {
   const cases = useResource(api.cases)
   const [tab, setTab] = useState<(typeof catalogTabs)[number]>(catalogTabs[0])
@@ -330,7 +342,7 @@ export function Cases() {
         {catalog ? (
           <>
             <Header
-              title="사건을 선택하고, 실제 증거와 Splunk로 침해사고를 분석하세요!"
+              title="사건을 선택하고, 실제 증거와 Splunk로 침해사고를 분석하세요"
               subtitle="분야와 실행 환경을 골라 내게 맞는 사건을 찾아보세요."
             />
             <div className="catalog-quick tags" role="group" aria-label="빠른 필터">
@@ -376,7 +388,7 @@ export function Cases() {
                     />
                   ))}
                   <button className="filter-reset" onClick={reset}>
-                    <RotateCcw size={13} />
+                    <RotateCcw size={13} aria-hidden="true" />
                     다시 선택하기
                   </button>
                 </div>
@@ -472,7 +484,7 @@ export function Workspace({ id }: { id: string }) {
   return (
     <div className="dh-container">
       <a href="#/cases" className="back-link">
-        <ArrowLeft size={14} />
+        <ArrowLeft size={14} aria-hidden="true" />
         사건 목록
       </a>
       <Load resource={detail} />
@@ -480,7 +492,7 @@ export function Workspace({ id }: { id: string }) {
         <>
           <div className="case-heading">
             <div className="tags">
-              <TierShield difficulty={c.manifest.difficulty} />
+              <GrowthBadge difficulty={c.manifest.difficulty} />
               <code className="case-id">{id}</code>
               {c.is_mockup && <Badge tone="warn">MOCKUP</Badge>}
               <Badge>{difficulty(c.manifest.difficulty)}</Badge>
@@ -519,7 +531,7 @@ export function Workspace({ id }: { id: string }) {
               <Panel title="VM 인스턴스">
                 <CaseVMControl key={id} vms={c.manifest.live_environment?.vm_instances ?? []} />
               </Panel>
-              <Panel title="Splunk 바로가기">
+              <Panel title="Splunk 바로가기" className="sf-splunk-link">
                 <div className="padded stack">
                   {index ? (
                     <>
@@ -529,18 +541,18 @@ export function Workspace({ id }: { id: string }) {
                         href={"#/splunk?index=" + encodeURIComponent(index)}
                       >
                         SPL 검색 열기
-                        <ArrowUpRight size={14} />
+                        <ArrowUpRight size={14} aria-hidden="true" />
                       </a>
                     </>
                   ) : (
                     <p className="muted">연결된 인덱스가 없습니다.</p>
                   )}
                   <a href="http://localhost:8000" target="_blank" rel="noreferrer" className="text-link">
-                    Splunk Web :8000 <ExternalLink size={13} />
+                    Splunk Web :8000 <ExternalLink size={13} aria-hidden="true" />
                   </a>
                 </div>
               </Panel>
-              <Panel title="분석 메모">
+              <Panel title="분석 메모" className="sf-notes">
                 <Scratchpad id={id} initial={c.notes} />
               </Panel>
             </aside>

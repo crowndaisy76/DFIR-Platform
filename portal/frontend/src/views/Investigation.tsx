@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { Check, ChevronDown, Lightbulb, Play, Save } from "lucide-react"
+import { CheckCircle2, ChevronDown, Circle, Lightbulb, Play, Save } from "lucide-react"
 import { api } from "../api/client"
 import { useAction, useResource } from "../api/hooks"
 import type {
@@ -32,31 +32,30 @@ function Task({
   label: string
   title: string
   solved: boolean
-  count?: string
+  count: string
   children: ReactNode
 }) {
   const [expanded, setExpanded] = useState(true)
   const bodyId = useId()
   return (
-    <section className={"thm-task" + (solved ? " solved" : "")}>
+    <section className={"sf-task" + (solved ? " solved" : "")}>
       <h2>
         <button
           type="button"
-          className="thm-task-head"
+          className="sf-task-head"
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={() => setExpanded(!expanded)}
         >
           <strong className="task-number">{label}</strong>
-          <span className="task-status" aria-label={solved ? "완료" : "미완료"}>
-            {solved && <Check size={12} strokeWidth={3} />}
-          </span>
+          {solved ? <CheckCircle2 size={17} aria-hidden="true" /> : <Circle size={17} aria-hidden="true" />}
+          <span className="sr-only">{solved ? "완료" : "미완료"}</span>
           <span className="task-title">{title}</span>
-          {count && <span className="task-count">{count}</span>}
-          <ChevronDown size={16} className="task-chevron" />
+          <span className="task-count">{count}</span>
+          <ChevronDown size={16} className="task-chevron" aria-hidden="true" />
         </button>
       </h2>
-      <div id={bodyId} hidden={!expanded} className="thm-task-body">
+      <div id={bodyId} hidden={!expanded} className="sf-task-body">
         {children}
       </div>
     </section>
@@ -133,7 +132,7 @@ function Question({ id, q, refresh }: { id: string; q: Checkpoint; refresh: () =
           value={answer}
           onChange={(e) => setAnswer(e.target.value)}
         />
-        <button className="btn-green" disabled={action.busy || !answer.trim()}>
+        <button className="primary" disabled={action.busy || !answer.trim()}>
           제출
         </button>
         <button
@@ -146,7 +145,7 @@ function Question({ id, q, refresh }: { id: string; q: Checkpoint; refresh: () =
             })
           }
         >
-          <Lightbulb size={14} />
+          <Lightbulb size={14} aria-hidden="true" />
           힌트 {hints.length}/{q.hints_total}
         </button>
       </form>
@@ -172,13 +171,20 @@ export function Detection({ id, items, refresh }: InvestigationProps<Challenge>)
   if (!items.length) return <Empty>등록된 탐지 과제가 없습니다.</Empty>
   return (
     <div className="stack">
-      {items.map((c) => (
-        <RuleChallenge key={c.id} caseId={id} c={c} refresh={refresh} />
+      {items.map((c, index) => (
+        <RuleChallenge key={c.id} caseId={id} number={index + 1} c={c} refresh={refresh} />
       ))}
     </div>
   )
 }
-function RuleChallenge({ caseId, c, refresh }: { caseId: string; c: Challenge; refresh: () => void }) {
+function RuleChallenge({
+  caseId, number, c, refresh,
+}: {
+  caseId: string
+  number: number
+  c: Challenge
+  refresh: () => void
+}) {
   const [spl, setSpl] = useState(c.last_eval?.executed_spl ?? "index=" + c.splunk_index + " ")
   const [result, setResult] = useState(c.last_eval)
   const [graded, setGraded] = useState(c.last_eval?.executed_spl ?? "")
@@ -195,7 +201,7 @@ function RuleChallenge({ caseId, c, refresh }: { caseId: string; c: Challenge; r
       })
   }
   return (
-    <Task label={"Task " + c.id} title={c.title} solved={c.passed} count={c.passed ? "PASS" : undefined}>
+    <Task label={"Task " + number} title={c.title} solved={c.passed} count={c.passed ? "PASS" : "0/1"}>
       <div className="stack">
         <dl className="details-grid">
           <dt>탐지 목표</dt>
@@ -209,6 +215,7 @@ function RuleChallenge({ caseId, c, refresh }: { caseId: string; c: Challenge; r
           </dd>
         </dl>
         <div className="tags">
+          <code className="case-id">{c.id}</code>
           <Badge>index={c.splunk_index}</Badge>
           {c.mitre_technique && <Badge>{c.mitre_technique}</Badge>}
         </div>
@@ -238,7 +245,7 @@ function RuleChallenge({ caseId, c, refresh }: { caseId: string; c: Challenge; r
         </small>
         <div className="actions">
           <button className="primary" disabled={action.busy || !spl.trim()} onClick={evaluate}>
-            <Play size={14} />
+            <Play size={14} aria-hidden="true" />
             {action.busy ? "채점 중…" : "실제 Splunk에서 TP/FP 채점 실행"}
           </button>
           <kbd>Ctrl ↵</kbd>
@@ -249,7 +256,7 @@ function RuleChallenge({ caseId, c, refresh }: { caseId: string; c: Challenge; r
             <Grade r={result} />
             {graded && (
               <button className="fit" onClick={() => setSave(true)}>
-                <Save size={14} />이 룰을 Splunk dfir_base에 저장
+                <Save size={14} aria-hidden="true" />이 룰을 Splunk dfir_base에 저장
               </button>
             )}
           </>
@@ -428,7 +435,7 @@ export function Reports({
             className="primary fit"
             disabled={action.busy || !Object.values(form).some((v) => v.trim())}
           >
-            <Save size={14} />
+            <Save size={14} aria-hidden="true" />
             보고서 저장
           </button>
           {saved && (

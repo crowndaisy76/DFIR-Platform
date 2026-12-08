@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { ArrowUpRight, Play, Plus } from "lucide-react"
+import { ArrowUpRight, CalendarClock, CirclePause, Clock3, Play, Plus, Radio, Unplug } from "lucide-react"
 import { api } from "../api/client"
 import { useAction, useResource } from "../api/hooks"
 import type { Row, Rule, RuleResult, SearchResult } from "../types/api"
@@ -144,7 +144,8 @@ function Histogram({ items, normalize }: { items: SearchResult["histogram"]; nor
                   x2="1000"
                   y1={y}
                   y2={y}
-                  stroke="#e5e7eb"
+                  stroke="#dce8d7"
+                  strokeDasharray="4 4"
                   vectorEffect="non-scaling-stroke"
                 />
               ))}
@@ -157,6 +158,7 @@ function Histogram({ items, normalize }: { items: SearchResult["histogram"]; nor
                     role="button"
                     tabIndex={0}
                     aria-label={label}
+                    aria-pressed={point === i}
                     onMouseEnter={() => setPoint(i)}
                     onClick={() => setPoint(i)}
                     onFocus={() => setPoint(i)}
@@ -175,17 +177,17 @@ function Histogram({ items, normalize }: { items: SearchResult["histogram"]; nor
                         width={step * 0.84}
                         height={height}
                         y={76 - height}
-                        fill={point === i ? "#3b52d9" : "var(--brand)"}
+                        fill={point === i ? "var(--spl-active-ink)" : "var(--color-primitive-ssukgat-500)"}
                       />
                     </g>
                   </g>
                 )
               })}
             </svg>
-          </div>
-          <div className="spl-time-axis">
-            <code>{utc(items[0].bucket)}</code>
-            <code>{utc(items[items.length - 1].bucket)}</code>
+            <div className="spl-time-axis">
+              <code>{utc(items[0].bucket)}</code>
+              <code>{utc(items[items.length - 1].bucket)}</code>
+            </div>
           </div>
         </>
       ) : (
@@ -289,8 +291,20 @@ function SavedRule({ rule }: { rule: Rule }) {
         <div className="tags">
           <strong className="mono">{rule.name}</strong>
           <Badge tone="tag">{rule.app}</Badge>
-          {rule.disabled && <Badge tone="warn">비활성</Badge>}
-          <Badge tone="tag">{rule.is_scheduled ? "예약 실행" : "수동 실행"}</Badge>
+          {rule.disabled && (
+            <Badge tone="warn">
+              <CirclePause aria-hidden="true" size={13} />
+              비활성
+            </Badge>
+          )}
+          <Badge tone="tag">
+            {rule.is_scheduled ? (
+              <CalendarClock aria-hidden="true" size={13} />
+            ) : (
+              <Play aria-hidden="true" size={13} />
+            )}
+            {rule.is_scheduled ? "예약 실행" : "수동 실행"}
+          </Badge>
         </div>
         <button
           disabled={action.busy}
@@ -300,7 +314,7 @@ function SavedRule({ rule }: { rule: Rule }) {
             })
           }
         >
-          <Play size={13} />
+          <Play aria-hidden="true" size={13} />
           {action.busy ? "실행 중…" : "지금 실행"}
         </button>
       </div>
@@ -309,7 +323,7 @@ function SavedRule({ rule }: { rule: Rule }) {
       <Diagnostic message={action.error} />
       {result && (
         <div className="spl-rule-result stack">
-          <strong>
+          <strong role="status">
             매칭 이벤트 <code>{result.hit_count}</code>건 · <code>{result.execution_ms} ms</code>
           </strong>
           {result.truncated && <small>처음 {result.rows.length}개 이벤트를 표시합니다.</small>}
@@ -357,6 +371,7 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
         }
       : undefined
   const h = health.data
+  const ConnectionIcon = h ? (h.reachable ? Radio : Unplug) : Clock3
   return (
     <div className="dh-container-wide spl-page">
       <Header
@@ -381,9 +396,9 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
         <section className="panel" aria-label="Splunk 연결 및 인덱스">
           <div className="spl-health-strip">
             <div className="spl-server">
-              <i className="spl-live-dot" data-online={h?.reachable} aria-hidden="true" />
               <h2>{h?.server_name || "dfir-splunk"}</h2>
               <Badge tone={h ? (h.reachable ? "good" : "bad") : ""}>
+                <ConnectionIcon aria-hidden="true" size={14} />
                 {h ? (h.reachable ? "연결됨" : "Offline") : health.loading ? "조회 중" : "미확인"}
               </Badge>
             </div>
@@ -539,9 +554,13 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
                 {message}
               </p>
             )}
-            {rules.data?.map((r) => (
-              <SavedRule key={r.app + r.name} rule={r} />
-            ))}
+            {!!rules.data?.length && (
+              <div className="spl-rule-list">
+                {rules.data.map((r) => (
+                  <SavedRule key={r.app + r.name} rule={r} />
+                ))}
+              </div>
+            )}
             {rules.data?.length === 0 && <Empty>저장된 룰이 없습니다.</Empty>}
             {saveRule && (
               <RuleForm

@@ -1,4 +1,4 @@
-/* Shared panel, button, table, and tab styles come from the portal shell. */
+/* Shared panels, controls, and semantic colors come from the portal shell. */
 .spl-page,
 .lab-page,
 .ai-page,
@@ -6,6 +6,15 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.spl-page { --spl-active-ink: #205730; }
+
+.spl-page .badge,
+.lab-page .badge,
+.ai-page .badge,
+.ai-benchmark .badge { gap: 4px; border-radius: var(--radius-pill); }
+
+.lab-page .counter { color: var(--text-tag); }
 
 .spl-page.dh-container-wide { max-width: 1280px; }
 .lab-page.dh-container-wide { max-width: 1240px; }
@@ -39,16 +48,6 @@
 
 .spl-server { gap: 8px; }
 .spl-server h2 { font-size: 15px; font-weight: 700; }
-.spl-live-dot {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--text-faint);
-}
-.spl-live-dot[data-online="true"] { background: var(--good-dot); }
-.spl-live-dot[data-online="false"] { background: var(--danger-solid); }
-
 .spl-health-values { gap: 6px; margin: 0; }
 .spl-health-values > div {
   gap: 6px;
@@ -62,6 +61,7 @@
   margin: 0;
   color: var(--text-primary);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .spl-index-bar {
@@ -98,6 +98,7 @@
   color: var(--brand-hover);
 }
 .spl-index-chip[aria-pressed="true"] small { color: var(--brand-hover); }
+.spl-index-chip[aria-pressed="true"] code { color: var(--color-primitive-ssukgat-800); font-weight: 700; }
 
 .spl-index-form {
   display: flex;
@@ -126,11 +127,6 @@
   background: var(--bg-surface);
   color: var(--text-primary);
   font: 13.5px/1.65 var(--font-mono);
-}
-.spl-editor:focus {
-  outline: 2px solid var(--brand-border);
-  outline-offset: 1px;
-  border-color: var(--brand);
 }
 .spl-search-controls {
   display: flex;
@@ -170,8 +166,11 @@
   color: var(--text-secondary);
   font-size: 12px;
 }
-.spl-presets button:hover,
-.spl-presets button:focus-visible { background: var(--brand-soft); color: var(--brand); }
+.spl-presets button:hover:not(:disabled),
+.spl-presets button:focus-visible {
+  background: var(--color-primitive-ssukgat-100);
+  color: var(--spl-active-ink);
+}
 .spl-summary,
 .spl-time-axis,
 .spl-y-axis {
@@ -190,22 +189,26 @@
   padding: 2px 8px;
   border-radius: var(--radius-xs);
   background: var(--bg-muted);
-  color: var(--text-secondary);
-  font-size: 12px;
+  color: var(--text-primary);
+  font: 12px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.spl-plot { display: grid; grid-template-columns: 3ch minmax(0, 1fr); gap: 8px; }
+.spl-plot { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
 .spl-y-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
 .spl-plot svg { width: 100%; height: 78px; }
 .spl-plot g[role="button"] { cursor: pointer; }
 .spl-plot g[role="button"]:focus-visible { outline: 2px solid var(--brand-hover); outline-offset: -2px; }
 .spl-time-axis {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
-  padding-left: calc(3ch + 8px);
+  gap: 4px 12px;
+  grid-column: 2;
   font-size: 11px;
+  white-space: nowrap;
 }
-.spl-time-axis code:last-child { text-align: right; }
+.spl-time-axis code:last-child { margin-left: auto; }
 .spl-notice {
   margin: 0;
   padding: 8px 20px;
@@ -265,7 +268,14 @@
   white-space: nowrap;
   font: 12px/1.6 var(--font-mono);
 }
-.spl-field-count { flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spl-fields .counter {
+  flex: none;
+  background: var(--bg-tag);
+  color: var(--text-tag);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .spl-result-main { min-width: 0; }
 .spl-result-tabs > div,
 .lab-catalog-filters > div { display: flex; flex-wrap: wrap; }
@@ -298,11 +308,25 @@
   color: var(--text-secondary);
   font-size: 12px;
 }
-.spl-saved-rule { min-width: 0; padding: 16px 20px; }
-.spl-saved-rule + .spl-saved-rule { border-top: 1px solid var(--border); }
+.spl-rule-list {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg-subtle);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.spl-saved-rule {
+  min-width: 0;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.spl-saved-rule button { border-color: var(--brand-border); color: var(--brand); }
 .spl-saved-rule .tags { min-width: 0; }
 .spl-saved-rule p { color: var(--text-secondary); }
 .spl-rule-result { min-width: 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.spl-rule-result > strong { color: var(--brand); }
 
 /* Storage, VM catalog, and installed tools */
 .lab-section-title,
@@ -320,7 +344,7 @@
 }
 .lab-storage-card h3 { font-size: 18px; font-weight: 700; }
 .lab-storage-path { display: block; margin-top: 4px; color: var(--text-muted); font-size: 12px; }
-.lab-capacity { display: grid; gap: 3px; margin-top: 16px; }
+.lab-capacity { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 16px; }
 .lab-capacity > span,
 .lab-free-space { color: var(--text-muted); font-size: 12px; }
 .lab-capacity > strong { font-size: 19px; line-height: 1.4; font-variant-numeric: tabular-nums; }
@@ -341,16 +365,31 @@
 .lab-storage-card progress::-webkit-progress-value { border-radius: var(--radius-pill); background: var(--brand); }
 .lab-storage-card progress::-moz-progress-bar { border-radius: var(--radius-pill); background: var(--brand); }
 .lab-folders {
-  display: grid;
-  gap: 6px;
-  margin: 14px 0 0;
-  padding-top: 12px;
+  width: 100%;
+  table-layout: fixed;
+  margin-top: 16px;
   border-top: 1px solid var(--border);
-  font: 12px/1.5 var(--font-mono);
+  font: 12.5px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
-.lab-folders > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
-.lab-folders dt { color: var(--text-muted); }
-.lab-folders dd { margin: 0; color: var(--text-secondary); text-align: right; }
+.lab-folders th,
+.lab-folders td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.lab-folders th {
+  width: 40%;
+  padding-right: 8px;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  text-align: left;
+}
+.lab-folders td { color: var(--text-secondary); text-align: right; }
+.lab-folders tr:last-child > * { border-bottom: 0; }
 .lab-command-log { border-top: 1px solid var(--border); }
 .lab-command-log summary { color: var(--text-secondary); font-size: 13px; cursor: pointer; }
 .lab-catalog-filters { padding: 14px 20px; }
@@ -379,15 +418,15 @@
   width: fit-content;
   padding: 3px 9px;
   border-radius: var(--radius-pill);
-  background: var(--brand-soft);
-  color: var(--brand-hover);
+  background: var(--bg-tag);
+  color: var(--text-tag);
   font-size: 11px;
   font-weight: 700;
 }
-.ai-level h3 { margin: 16px 0 6px; color: var(--text-primary); font-size: 15px; font-weight: 700; line-height: 1.45; }
+.ai-level h3 { margin: 16px 0 8px; color: var(--text-primary); font-size: 16px; font-weight: 700; line-height: 1.45; }
 .ai-level p,
 .ai-benchmark p { color: var(--text-secondary); line-height: 1.65; }
-.ai-level p { font-size: 13px; }
+.ai-level p { font-size: 14px; }
 .ai-benchmark-intro { display: grid; gap: 8px; }
 .ai-comparison th[scope="row"] {
   color: var(--text-primary);
@@ -398,6 +437,13 @@
 .ai-comparison th small { display: block; margin-top: 3px; color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .ai-comparison td,
 .ai-comparison thead th:not(:first-child) { text-align: center; }
+
+@media (forced-colors: active) {
+  .spl-plot line { stroke: GrayText; }
+  .spl-plot rect + rect { fill: ButtonText; }
+  .spl-plot [aria-pressed="true"] rect + rect { fill: Highlight; }
+  .lab-storage-card progress { appearance: auto; }
+}
 
 @media (max-width: 980px) {
   .ai-roadmap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -413,7 +459,6 @@
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
-  .lab-folders > div { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .lab-page th,
   .ai-page th,
   .ai-benchmark th { white-space: normal; }

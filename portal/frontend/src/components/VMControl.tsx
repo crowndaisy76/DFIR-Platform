@@ -122,7 +122,7 @@ export function CloneDialog({
         </label>
         <Diagnostic message={action.error} />
         <button className="primary" disabled={action.busy || !instance.trim()}>
-          <CopyPlus size={14} />
+          <CopyPlus size={14} aria-hidden="true" />
           {action.busy ? "생성 중…" : "Linked Clone 생성"}
         </button>
       </form>
@@ -143,15 +143,15 @@ export function VMButtons({ vm, refresh }: { vm: Instance; refresh: () => void }
     <>
       <div className="actions vm-buttons">
         <button disabled={action.busy || vm.running} onClick={() => execute(() => api.start(vm.name))}>
-          <Play />
+          <Play aria-hidden="true" />
           시작
         </button>
         <button disabled={action.busy || !vm.running} onClick={() => execute(() => api.suspend(vm.name))}>
-          <Pause />
+          <Pause aria-hidden="true" />
           일시중지
         </button>
         <button disabled={action.busy || !vm.running} onClick={() => execute(() => api.stop(vm.name))}>
-          <Square />
+          <Square aria-hidden="true" />
           종료
         </button>
         <button
@@ -161,11 +161,11 @@ export function VMButtons({ vm, refresh }: { vm: Instance; refresh: () => void }
             setModal("snapshot")
           }}
         >
-          <Camera />
+          <Camera aria-hidden="true" />
           스냅샷
         </button>
         <button className="danger-text" disabled={action.busy} onClick={() => setModal("destroy")}>
-          <Trash2 />
+          <Trash2 aria-hidden="true" />
           삭제
         </button>
       </div>
@@ -269,7 +269,7 @@ export function CaseVMControl({ vms }: { vms: CaseVM[] }) {
                   disabled={!template || !live.data || !!live.error}
                   onClick={() => setClone(spec)}
                 >
-                  <CopyPlus size={14} />
+                  <CopyPlus size={14} aria-hidden="true" />
                   인스턴스 생성하기 (Linked Clone)
                 </button>
                 {images.data && !template && (

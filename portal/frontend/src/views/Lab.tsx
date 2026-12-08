@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { CircleAlert, CircleCheck, CirclePlay, CircleStop } from "lucide-react"
 import { api } from "../api/client"
 import { useResource } from "../api/hooks"
 import type { Template } from "../types/api"
@@ -61,16 +62,18 @@ const toolNames: Record<string, string> = {
   emulator_exe: "Android Emulator",
   sdkmanager_bat: "Android SDK Manager",
 }
-function FolderList({ folders }: { folders: Record<string, number | string> }) {
+function FolderList({ tier, folders }: { tier: string; folders: Record<string, number | string> }) {
   return (
-    <dl className="lab-folders">
-      {Object.entries(folders).map(([k, v]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd>{typeof v === "number" ? bytes(v) : v}</dd>
-        </div>
-      ))}
-    </dl>
+    <table className="lab-folders" aria-label={tier + " 폴더"}>
+      <tbody>
+        {Object.entries(folders).map(([name, value]) => (
+          <tr key={name}>
+            <th scope="row">{name}</th>
+            <td>{typeof value === "number" ? bytes(value) : value}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 export function Lab() {
@@ -121,7 +124,7 @@ export function Lab() {
               <article className="lab-storage-card">
                 <div className="between">
                   <h3>Hot</h3>
-                  <Badge tone="indigo">활성 분석</Badge>
+                  <Badge tone="tag">활성 분석</Badge>
                 </div>
                 <code className="lab-storage-path">{s.hot.root}</code>
                 <div className="lab-capacity">
@@ -135,7 +138,7 @@ export function Lab() {
                 <small className="lab-free-space">
                   디스크 여유 <code>{bytes(s.hot.free_bytes)}</code>
                 </small>
-                <FolderList folders={s.hot.folders} />
+                <FolderList tier="Hot" folders={s.hot.folders} />
               </article>
               <article className="lab-storage-card">
                 <div className="between">
@@ -147,7 +150,7 @@ export function Lab() {
                   <span>디스크 여유</span>
                   <strong>{bytes(s.warm.free_bytes)}</strong>
                 </div>
-                <FolderList folders={s.warm.folders} />
+                <FolderList tier="Warm" folders={s.warm.folders} />
               </article>
               <article className="lab-storage-card">
                 <div className="between">
@@ -159,7 +162,7 @@ export function Lab() {
                   <span>루트 ID</span>
                   <code>{s.gdrive.root_folder_id}</code>
                 </div>
-                <FolderList folders={s.gdrive.folders} />
+                <FolderList tier="Cold" folders={s.gdrive.folders} />
               </article>
             </div>
           )}
@@ -189,7 +192,14 @@ export function Lab() {
                         <small className="lab-cell-note mono">{vm.vmx_path}</small>
                       </td>
                       <td>
-                        <Badge tone={vm.running ? "good" : ""}>{vm.running ? "Running" : "정지됨"}</Badge>
+                        <Badge tone={vm.running ? "good" : "tag"}>
+                          {vm.running ? (
+                            <CirclePlay aria-hidden="true" size={14} />
+                          ) : (
+                            <CircleStop aria-hidden="true" size={14} />
+                          )}
+                          {vm.running ? "Running" : "정지됨"}
+                        </Badge>
                       </td>
                       <td>
                         <code>{bytes(vm.size_bytes)}</code>
@@ -298,6 +308,11 @@ export function Lab() {
                       </td>
                       <td>
                         <Badge tone={t.exists ? "good" : "warn"}>
+                          {t.exists ? (
+                            <CircleCheck aria-hidden="true" size={14} />
+                          ) : (
+                            <CircleAlert aria-hidden="true" size={14} />
+                          )}
                           {t.exists ? "확인됨" : "찾을 수 없음"}
                         </Badge>
                       </td>
