@@ -38,20 +38,21 @@
 ## Step 2. Splunk SIEM 초기 트리아지 (8분, `Q2`)
 
 - **도구**: 포털 **`Splunk SIEM`** (`http://127.0.0.1:8001/#/splunk?index=case_ir_00`)
-1. 먼저 **`저장된 탐지 룰`** 탭에서 기존 `dfir_base` 기본 룰(`DFIR-WIN-T1059.001`, `DFIR-WIN-T1053.005`, `DFIR-NET-T1041`)의 조건을 확인합니다. PowerShell 인코딩·예약 작업·100 MiB 대용량 급증만 탐지하므로 이번 공격은 모두 미탐이 됩니다.
-2. **`SPL 검색`** 탭에서 `case_ir_00`을 선택하고 아래 쿼리를 차례로 실행(`Ctrl+Enter`)합니다:
+1. 먼저 상단 인덱스에서 `case_ir_00`이 선택된 상태로 **`저장된 탐지 룰`** 탭을 열어 `DFIR-WIN-T1059.001`, `DFIR-WIN-T1053.005`, `DFIR-NET-T1041`의 **`case_ir_00에서 실행`** 버튼을 눌러 보세요. PowerShell 인코딩·예약 작업·100 MiB 대용량 급증만 탐지하므로 모두 **0건(미탐)**이 됩니다.
+2. **`SPL 검색`** 탭에서 아래 쿼리를 차례로 실행(`Ctrl+Enter`)합니다 (`ir00:sysmon`/`ir00:security`는 JSON 이벤트이므로 반드시 `| spath`를 `EventCode` 조건보다 먼저 실행해야 합니다):
    ```spl
-   index=case_ir_00 | spath | stats count by sourcetype EventCode
+   index=case_ir_00 | spath | fillnull value="(none)" EventCode | stats count by sourcetype EventCode
    ```
    ```spl
-   index=case_ir_00 EventCode=1 | spath | search CommandLine="*Downloads*" OR CommandLine="*Public\Documents*" OR CommandLine="*thumb_cache*" OR CommandLine="*upload/sync*" | sort 0 _time | table _time EventCode event_uid ProcessId Image ParentImage CommandLine
+   index=case_ir_00 | spath | search EventCode=1 (CommandLine="*Downloads*" OR CommandLine="*Public\\Documents*" OR CommandLine="*thumb_cache*" OR CommandLine="*upload/sync*" OR CommandLine="*ITOps*") | sort 0 _time | table _time EventCode event_uid ProcessId Image ParentImage CommandLine
    ```
    ```spl
-   index=case_ir_00 EventCode=13 | spath | table _time event_uid Image TargetObject Details
+   index=case_ir_00 | spath | search EventCode=13 | table _time event_uid Image TargetObject Details
    ```
    ```spl
-   index=case_ir_00 sourcetype="ir00:http" | spath | sort 0 _time | table _time event_uid src_ip dest_ip dest_port method uri user_agent bytes_in payload_sha256
+   index=case_ir_00 sourcetype="ir00:http" | sort 0 _time | table _time event_uid src_ip dest_ip dest_port method uri user_agent bytes_in payload_sha256
    ```
+   - `ir00:http`는 Splunk가 JSON 필드를 자동 추출하므로 `| spath` 없이 조회합니다. 게이트웨이 수신 시각(`05:58:40Z`)과 게스트 실행 시각(`05:58:46Z`) 간 약 6초 차이는 호스트·게스트 시계 오차(Clock Skew)입니다.
 3. Downloads 폴더의 `Q4_Invoice_Review_2026.vbs`를 실행한 프로세스 이름을 **`체크포인트` → `Q2`**에 제출합니다.
 
 ---
@@ -81,8 +82,8 @@
    - `File` → `Load hive` → `C:\dfir-hot\active-analysis\IR-00\kape\C\Windows\System32\config\DEFAULT` 열기.
    - `Software\Microsoft\Windows\CurrentVersion\Run`에서 악성 자동 실행 값 이름을 확인해 **`체크포인트` → `Q4`**에 제출합니다.
 5. **LinkParser (`D:\Tools\LinkParser\LinkParser.exe`) & PECmd (`D:\Tools\PECmd\PECmd.exe`)**:
-   - `LinkParser`로 `C:\dfir-hot\active-analysis\IR-00\kape\C\Users\dfiradmin\Downloads\Q4_Invoice_Review_2026.lnk`의 타깃·실행 인자를 확인합니다.
-   - `PECmd`로 프리페치 실행 기록을 확인합니다:
+   - `LinkParser`를 열어 `File → Open`으로 `C:\dfir-hot\active-analysis\IR-00\kape\C\Users\dfiradmin\Downloads\Q4_Invoice_Review_2026.lnk`의 타깃(`wscript.exe`)과 실행 인자(`//B ...Q4_Invoice_Review_2026.vbs`)를 확인합니다.
+   - `PECmd`로 프리페치 실행 기록을 확인합니다 (짧게 실행된 `wscript`/`tar`/`curl`은 Prefetch 플러시 지연으로 `.pf`가 없을 수 있으므로 Sysmon·LNK와 교차 검증합니다):
      ```powershell
      & "D:\Tools\PECmd\PECmd.exe" -f "C:\dfir-hot\active-analysis\IR-00\kape\C\Windows\prefetch\CMD.EXE-0BD30981.pf"
      ```
@@ -106,18 +107,28 @@
 - **도구**: `C:\Program Files\Wireshark\Wireshark.exe` / `tshark.exe`
 1. `Wireshark`로 `D:\DFIR-Platform\evidence-vault\IR-00\IR00_capture.pcap`을 열고 디스플레이 필터에 `http.request.method == "POST"`를 입력합니다.
 2. 승인된 정상 하트비트(`/telemetry/heartbeat`, `ITOps-AssetAgent/2.1`)와 악성 업로드 패킷을 구분하고, 악성 패킷을 우클릭 → `Follow` → `HTTP Stream`으로 `PK..` ZIP 바디를 확인합니다.
-3. CLI 요약 확인:
+3. CLI 요약 조회 및 HTTP 유출 페이로드 카빙 · SHA-256 교차 검증:
    ```powershell
    & "C:\Program Files\Wireshark\tshark.exe" -r "D:\DFIR-Platform\evidence-vault\IR-00\IR00_capture.pcap" -Y "http.request" -T fields -e frame.number -e ip.src -e ip.dst -e tcp.dstport -e http.request.method -e http.request.uri -e http.user_agent
+   New-Item -ItemType Directory -Force "C:\dfir-hot\active-analysis\IR-00\http_objects" | Out-Null
+   & "C:\Program Files\Wireshark\tshark.exe" -r "D:\DFIR-Platform\evidence-vault\IR-00\IR00_capture.pcap" --export-objects "http,C:\dfir-hot\active-analysis\IR-00\http_objects"
+   Get-FileHash "C:\dfir-hot\active-analysis\IR-00\http_objects\sync%3fid=fin04" -Algorithm SHA256
    ```
+   - 추출된 `sync%3fid=fin04`(2,910 bytes)의 SHA-256이 Step 3에서 `.E01`에서 복원한 `thumb_cache_04.jpg`의 해시(`2362d3a9...`)와 100% 일치합니다.
 4. 악성 POST 요청의 목적지 URI(쿼리 포함)를 **`체크포인트` → `Q6`**에 제출합니다.
 
 ---
 
 ## Step 6. 라이브 VM 인스턴스 현장 점검 (6분)
 
-1. 포털 우측 **`VM 인스턴스`** 카드에서 **`인스턴스 생성하기 (Linked Clone)`** → `생성 후 시작`을 선택해 `ir00-wkstn01`을 실행합니다.
-2. VMware Workstation에서 `dfiradmin` 계정(`D:\DFIR-Platform\base-templates\LOCAL_CREDENTIALS.txt`의 `win10-22h2-base` 비밀번호)으로 로그인해 `Downloads\Q4_Invoice_Review_2026.lnk`, `C:\Users\Public\Documents\winupdate_sync.cmd`, `sync_monitor.cmd`, 그리고 `Autoruns64`의 `OneDriveHealthSync` 항목을 직접 확인합니다.
+1. 포털 우측 **`VM 인스턴스`** 카드에서 **`인스턴스 생성하기 (Linked Clone)`** → `생성 후 시작`과 **`VMware 화면으로 열기 (GUI)`**를 모두 체크하고 생성해 `ir00-wkstn01`을 실행합니다 (USB HDD에서 첫 콜드 부팅 시 Windows 로그인 화면까지 약 2분 소요).
+2. VMware Workstation 창에서 `dfiradmin` 계정(호스트 `D:\DFIR-Platform\base-templates\LOCAL_CREDENTIALS.txt`의 `win10-22h2-base` 비밀번호)으로 로그인한 뒤 게스트 PowerShell에서 현장 아티팩트를 직접 확인합니다:
+   ```powershell
+   Get-ChildItem "C:\Users\dfiradmin\Downloads", "C:\Users\Public\Documents"
+   reg query "HKU\.DEFAULT\Software\Microsoft\Windows\CurrentVersion\Run"
+   schtasks /query /tn "ITOps-WeeklyAssetAudit" /fo LIST
+   ```
+   - `OneDriveHealthSync` 지속성 키는 `HKCU`가 아니라 `HKEY_USERS\.DEFAULT\Software\Microsoft\Windows\CurrentVersion\Run`에 기록되어 있습니다. `E:\` 데이터 볼륨은 `.E01` 이미징 후 안전 분리되어 있으므로 재무 문서 원본은 Step 3의 `.E01`에서 확인합니다.
 3. 점검 후 포털 우측 **`VM 인스턴스`** 카드에서 `종료` → `삭제`로 핫 스토리지(`C:\dfir-hot\active-vms`)를 정리합니다.
 
 ---

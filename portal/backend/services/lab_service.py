@@ -68,7 +68,7 @@ def vm_action(action, instance_name, *, template_id=None, snapshot=None, auto_st
                 if auto_start:
                     try:
                         check_space(cfg)
-                        vm.vmrun(cfg, "start", vmx, "nogui")
+                        vm.vmrun(cfg, "start", vmx, "gui" if gui else "nogui")
                     except (OSError, PlatformError) as exc:
                         raise PlatformError(f"VM 복제를 마쳤습니다. 시작 단계에서 실패했습니다: {exc}") from exc
             elif action == "destroy":

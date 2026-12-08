@@ -12,6 +12,7 @@ class Clone(BaseModel):
     instance_name: str = Field(min_length=1, max_length=100)
     snapshot: str | None = None
     auto_start: bool = False
+    gui: bool = False
 
 
 class Start(BaseModel):

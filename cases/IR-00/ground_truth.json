@@ -192,10 +192,10 @@
         "LinkParser"
       ],
       "socratic_hints": [
-        "Splunk SIEM에서 index=case_ir_00 EventCode=1 | spath | search CommandLine=\"*Downloads*\" 또는 \"*Q4_Invoice*\"로 조회해 보세요.",
+        "Splunk SIEM에서 index=case_ir_00 | spath | search EventCode=1 (CommandLine=\"*Downloads*\" OR CommandLine=\"*Q4_Invoice*\") 로 조회해 보세요. (JSON 로그이므로 반드시 | spath를 EventCode 필터 앞에 두어야 합니다.)",
         "PowerShell이 아닌 Windows 기본 스크립트 호스트 실행 파일명(예: xxx.exe)을 확인하세요."
       ],
-      "reference_spl": "index=case_ir_00 EventCode=1 | spath | search CommandLine=\"*Q4_Invoice*\" | table _time Image CommandLine"
+      "reference_spl": "index=case_ir_00 | spath | search EventCode=1 CommandLine=\"*Q4_Invoice*\" | table _time Image CommandLine"
     },
     {
       "id": "Q3",
@@ -204,6 +204,9 @@
       "accepted_answers": [
         "thumb_cache_04.jpg / ZIP",
         "thumb_cache_04.jpg/ZIP",
+        "thumb_cache_04.jpg, ZIP",
+        "thumb_cache_04.jpg / PK (ZIP)",
+        "thumb_cache_04.jpg (ZIP)",
         "Temp\\thumb_cache_04.jpg / ZIP",
         "E:\\Temp\\thumb_cache_04.jpg / ZIP"
       ],
@@ -232,10 +235,10 @@
         "Autoruns64"
       ],
       "socratic_hints": [
-        "Splunk에서 index=case_ir_00 EventCode=13 | spath | table _time Image TargetObject Details 를 실행하거나, RegistryExplorer에서 C\\Windows\\System32\\config\\DEFAULT 하이브를 열어 Software\\Microsoft\\Windows\\CurrentVersion\\Run 키를 확인하세요.",
+        "Splunk에서 index=case_ir_00 | spath | search EventCode=13 | table _time Image TargetObject Details 를 실행하거나, RegistryExplorer에서 C\\Windows\\System32\\config\\DEFAULT 하이브를 열어 Software\\Microsoft\\Windows\\CurrentVersion\\Run 키를 확인하세요.",
         "OneDrive 정상 업데이트처럼 위장한 영문 CamelCase 이름입니다."
       ],
-      "reference_spl": "index=case_ir_00 EventCode=13 | spath | table _time Image TargetObject Details"
+      "reference_spl": "index=case_ir_00 | spath | search EventCode=13 | table _time Image TargetObject Details"
     },
     {
       "id": "Q5",

@@ -99,7 +99,7 @@ export const api = {
   templates: () => request<T.Templates>("/lab/templates"),
   vms: () => request<T.VMs>("/lab/vms"),
   clone: (body: T.CloneInput) => request<T.VMOperation>("/lab/vms/clone", "POST", body),
-  start: (name: string) => request<T.VMOperation>(vmPath(name) + "/start", "POST", { gui: false }),
+  start: (name: string, gui = true) => request<T.VMOperation>(vmPath(name) + "/start", "POST", { gui }),
   stop: (name: string) => request<T.VMOperation>(vmPath(name) + "/stop", "POST", { hard: false }),
   suspend: (name: string) => request<T.VMOperation>(vmPath(name) + "/suspend", "POST"),
   snapshot: (instance: string, name: string) =>

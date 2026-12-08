@@ -28,6 +28,32 @@ def matches(checkpoint, answer):
     return False
 
 
+def _scalar(value):
+    if isinstance(value, list):
+        for item in value:
+            if item not in (None, ""):
+                return item
+        return value[0] if value else None
+    return value
+
+
+def _row_summary(row, field):
+    cmd = _scalar(row.get("CommandLine"))
+    if cmd:
+        return str(cmd)[:240]
+    details = _scalar(row.get("Details"))
+    target = _scalar(row.get("TargetObject"))
+    if target or details:
+        return f"{target or ''} = {details or ''}".strip(" =")[:240]
+    uri = _scalar(row.get("uri"))
+    if uri:
+        method = _scalar(row.get("method")) or ""
+        ua = _scalar(row.get("user_agent")) or ""
+        return f"{method} {uri} ({ua})".strip()[:240]
+    raw = _scalar(row.get("_raw")) or _scalar(row.get(field)) or ""
+    return str(raw)[:240]
+
+
 def grade_rows(rule, rows):
     field = rule["match_field"]
     expected = set(rule["expected_malicious_values"])
@@ -51,8 +77,8 @@ def grade_rows(rule, rows):
                     markers.update(marker_pattern.findall(item))
         if not row.get(field) and not row.get("_raw"):
             projected += 1
-        sample = dict(host=row.get("host"), _time=row.get("_time"),
-                      summary=str(row.get("CommandLine") or row.get("_raw") or row.get(field) or "")[:240])
+        sample = dict(host=_scalar(row.get("host")), _time=_scalar(row.get("_time")),
+                      summary=_row_summary(row, field))
         malicious = markers & expected
         if malicious:
             for marker in sorted(malicious):

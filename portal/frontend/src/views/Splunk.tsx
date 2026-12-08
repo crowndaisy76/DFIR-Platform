@@ -67,9 +67,9 @@ function IndexForm({ saved, cancel }: { saved: (message: string) => void; cancel
 const presets: [string, string][] = [
   ["전체 조회", " | head 50"],
   ["프로세스 생성 · ID 1", " | spath | search EventCode=1"],
+  ["레지스트리 변경 · ID 13", " | spath | search EventCode=13"],
   ["네트워크 연결 · ID 3", " | spath | search EventCode=3"],
-  ["예약 작업 · 4698", " | spath | search EventCode=4698"],
-  ["호스트별 이벤트 수", " | spath | stats count by host EventCode"],
+  ["소스별 이벤트 수", ' | spath | fillnull value="(none)" EventCode | stats count by sourcetype EventCode'],
 ]
 const views = ["Table", "Events (Raw)", "API / SPL 실행 정보"] as const
 
@@ -282,7 +282,7 @@ function SearchResults({
     </Panel>
   )
 }
-function SavedRule({ rule }: { rule: Rule }) {
+function SavedRule({ rule, activeIndex }: { rule: Rule; activeIndex: string }) {
   const action = useAction()
   const [result, setResult] = useState<RuleResult>()
   return (
@@ -306,17 +306,33 @@ function SavedRule({ rule }: { rule: Rule }) {
             {rule.is_scheduled ? "예약 실행" : "수동 실행"}
           </Badge>
         </div>
-        <button
-          disabled={action.busy}
-          onClick={() =>
-            void action.run(async () => {
-              setResult(await api.runRule(rule.name))
-            })
-          }
-        >
-          <Play aria-hidden="true" size={13} />
-          {action.busy ? "실행 중…" : "지금 실행"}
-        </button>
+        <div className="actions">
+          {activeIndex && (
+            <button
+              className="outline-brand"
+              disabled={action.busy}
+              onClick={() =>
+                void action.run(async () => {
+                  setResult(await api.runRule(rule.name, "0", "now", activeIndex))
+                })
+              }
+            >
+              <Play aria-hidden="true" size={13} />
+              {action.busy ? "실행 중…" : `${activeIndex}에서 실행`}
+            </button>
+          )}
+          <button
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(async () => {
+                setResult(await api.runRule(rule.name))
+              })
+            }
+          >
+            <Play aria-hidden="true" size={13} />
+            {action.busy ? "실행 중…" : "지금 실행"}
+          </button>
+        </div>
       </div>
       {rule.description && <p>{rule.description}</p>}
       <pre>{rule.search}</pre>
@@ -563,7 +579,7 @@ export function Splunk({ initialIndex }: { initialIndex: string | null }) {
             {!!rules.data?.length && (
               <div className="spl-rule-list">
                 {rules.data.map((r) => (
-                  <SavedRule key={r.app + r.name} rule={r} />
+                  <SavedRule key={r.app + r.name} rule={r} activeIndex={index} />
                 ))}
               </div>
             )}

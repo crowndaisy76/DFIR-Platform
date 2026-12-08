@@ -86,33 +86,35 @@
       ],
       "actions": [
         {
-          "heading": "1) 상단 메뉴 'Splunk SIEM' -> '저장된 탐지 룰'에서 기존 기본 룰의 한계를 확인합니다",
-          "body": "DFIR-WIN-T1059.001은 PowerShell의 -enc/-executionpolicy bypass만 검사하고, DFIR-WIN-T1053.005는 schtasks만 검사하며, DFIR-NET-T1041은 5분간 100 MiB 초과 급증만 탐지합니다. 이번 공격은 이 3가지 조건을 모두 비껴갑니다."
+          "heading": "1) 상단 메뉴 'Splunk SIEM' -> '저장된 탐지 룰'에서 기존 기본 룰의 미탐을 직접 확인합니다",
+          "body": "상단 인덱스 칩에서 case_ir_00이 선택된 상태로 '저장된 탐지 룰' 탭을 열어 DFIR-WIN-T1059.001, DFIR-WIN-T1053.005, DFIR-NET-T1041의 'case_ir_00에서 실행' 버튼을 눌러 보세요. 기존 기본 룰은 PowerShell 인코딩(-enc/-executionpolicy bypass), schtasks 예약 작업, 5분간 100 MiB 초과 급증만 탐지하므로 이번 사건에서는 모두 매칭 이벤트 0건(미탐)이 됩니다."
         },
         {
-          "heading": "2) 'SPL 검색' 탭에서 case_ir_00 전체 이벤트를 먼저 훑어봅니다",
-          "body": "상단 인덱스 칩에서 case_ir_00을 클릭하고 아래 쿼리를 실행(Ctrl+Enter)한 뒤, 좌측 필드 탐색기에서 sourcetype과 EventCode 분포를 확인하세요.",
-          "command": "index=case_ir_00 | spath | stats count by sourcetype EventCode",
-          "command_lang": "SPL"
-        },
-        {
-          "heading": "3) 프로세스 생성(EventCode=1)에서 Downloads 폴더·스크립트 실행을 좁혀봅니다",
-          "body": "407건의 이벤트 대부분은 정상 Windows 백그라운드 프로세스입니다. 다운로드 폴더나 Public 경로를 포함하는 프로세스 실행만 걸러내면 초기 침투, 스테이징, 유출 명령이 시간순으로 드러납니다.",
-          "command": "index=case_ir_00 EventCode=1 | spath | search CommandLine=\"*Downloads*\" OR CommandLine=\"*Public\\\\Documents*\" OR CommandLine=\"*thumb_cache*\" OR CommandLine=\"*upload/sync*\" | sort 0 _time | table _time EventCode event_uid ProcessId Image ParentImage CommandLine",
+          "heading": "2) 'SPL 검색' 탭에서 case_ir_00 전체 이벤트 407건의 분포를 확인합니다",
+          "body": "아래 쿼리를 실행(Ctrl+Enter)해 3개 sourcetype(ir00:sysmon, ir00:security, ir00:http)과 EventCode 분포를 확인하세요. ir00:http에는 EventCode 필드가 없으므로 fillnull을 넣어야 407건 전체가 누락 없이 집계됩니다.",
+          "command": "index=case_ir_00 | spath | fillnull value=\"(none)\" EventCode | stats count by sourcetype EventCode",
           "command_lang": "SPL",
-          "tip": "여기서 함께 보이는 C:\\ProgramData\\ITOps\\asset-audit.ps1은 티켓에 명시된 정상 작업(CHG-2026-0412)입니다."
+          "tip": "ir00:sysmon과 ir00:security는 원시 JSON으로 저장되어 있어 반드시 | spath를 먼저 실행해야 EventCode·Image·CommandLine 같은 필드가 검색됩니다."
         },
         {
-          "heading": "4) 레지스트리 변경(EventCode=13)과 게이트웨이 HTTP 로그(ir00:http)도 함께 확인합니다",
-          "body": "아래 두 쿼리를 차례로 실행해 지속성 등록 키와 외부 POST 요청 2건(정상 heartbeat vs 악성 upload)을 비교하세요.",
-          "command": "index=case_ir_00 EventCode=13 | spath | table _time event_uid Image TargetObject Details",
+          "heading": "3) 프로세스 생성(EventCode=1)에서 침투 경로와 정상 IT 점검을 함께 추려냅니다",
+          "body": "407건의 이벤트 대부분은 정상 Windows 백그라운드 프로세스입니다. | spath 이후 EventCode=1에서 다운로드·Public 경로·스테이징·업로드·ITOps 경로만 걸러내면 초기 침투부터 유출까지의 핵심 명령 6건과 승인된 IT 점검(CHG-2026-0412)이 시간순으로 나란히 나타납니다.",
+          "command": "index=case_ir_00 | spath | search EventCode=1 (CommandLine=\"*Downloads*\" OR CommandLine=\"*Public\\\\Documents*\" OR CommandLine=\"*thumb_cache*\" OR CommandLine=\"*upload/sync*\" OR CommandLine=\"*ITOps*\") | sort 0 _time | table _time EventCode event_uid ProcessId Image ParentImage CommandLine",
+          "command_lang": "SPL",
+          "tip": "여기서 함께 보이는 C:\\ProgramData\\ITOps\\asset-audit.ps1과 schtasks ITOps-WeeklyAssetAudit는 티켓에 명시된 승인 작업(CHG-2026-0412)입니다. Splunk search 구문에서는 따옴표 안의 백슬래시를 두 번(\\\\) 써야 리터럴 경로로 매칭됩니다."
+        },
+        {
+          "heading": "4) 레지스트리 변경(EventCode=13)에서 지속성 등록 키를 확인합니다",
+          "body": "| spath 이후 EventCode=13을 조회하면 정상 Windows Defender 항목 1건과 reg.exe가 등록한 악성 Run 키 1건이 확인됩니다.",
+          "command": "index=case_ir_00 | spath | search EventCode=13 | table _time event_uid Image TargetObject Details",
           "command_lang": "SPL"
         },
         {
-          "heading": "5) 게이트웨이 HTTP 로그에서 정상 POST와 악성 POST를 구분합니다",
-          "body": "method=\"POST\" 조건으로 조회하면 승인된 ITOps-AssetAgent/2.1과 비정상 User-Agent가 나란히 나타납니다.",
-          "command": "index=case_ir_00 sourcetype=\"ir00:http\" | spath | sort 0 _time | table _time event_uid src_ip dest_ip dest_port method uri user_agent bytes_in payload_sha256",
-          "command_lang": "SPL"
+          "heading": "5) 게이트웨이 HTTP 로그(ir00:http)에서 정상 POST와 악성 POST를 구분합니다",
+          "body": "ir00:http는 Splunk가 JSON 필드를 자동 추출하므로 | spath 없이 바로 조회하면 깔끔하게 6건의 HTTP 요청이 표시됩니다. 승인된 POST /telemetry/heartbeat(ITOps-AssetAgent/2.1)와 악성 POST 업로드를 비교하세요.",
+          "command": "index=case_ir_00 sourcetype=\"ir00:http\" | sort 0 _time | table _time event_uid src_ip dest_ip dest_port method uri user_agent bytes_in payload_sha256",
+          "command_lang": "SPL",
+          "tip": "게이트웨이 로그 시각(05:58:40Z)이 Windows 단말의 curl.exe 실행 시각(05:58:46Z)보다 약 6초 빠르게 기록되어 있습니다. 실전 침해조사에서도 네트워크 센서와 단말 간 시계 오차(Clock Skew)를 반드시 함께 보정해 타임라인을 작성합니다."
         }
       ],
       "what_to_observe": [
@@ -165,9 +167,10 @@
         },
         {
           "heading": "5) LinkParser와 PECmd로 초기 바로가기(.lnk)와 실행 흔적(Prefetch)을 파싱합니다",
-          "body": "LinkParser.exe로 C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Users\\dfiradmin\\Downloads\\Q4_Invoice_Review_2026.lnk 를 열면 삭제된 .vbs를 가리키던 실행 인자가 그대로 남아 있습니다. PECmd로 CMD/POWERSHELL 프리페치도 확인해 보세요.",
-          "command": "& \"D:\\Tools\\PECmd\\PECmd.exe\" -f \"C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Windows\\prefetch\\CMD.EXE-0BD30981.pf\" --json \"C:\\dfir-hot\\active-analysis\\IR-00\"\n& \"D:\\Tools\\LinkParser\\LinkParser.exe\"",
-          "command_lang": "PowerShell"
+          "body": "PECmd로 KAPE에서 수집된 CMD.EXE 프리페치의 실행 횟수와 참조 파일을 콘솔에서 바로 확인합니다. 이어서 D:\\Tools\\LinkParser\\LinkParser.exe를 실행해 File -> Open(또는 드래그 앤 드롭)으로 C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Users\\dfiradmin\\Downloads\\Q4_Invoice_Review_2026.lnk를 열면 삭제된 .vbs를 가리키던 실행 인자(//B ...Q4_Invoice_Review_2026.vbs)가 그대로 남아 있음을 확인할 수 있습니다.",
+          "command": "& \"D:\\Tools\\PECmd\\PECmd.exe\" -f \"C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Windows\\prefetch\\CMD.EXE-0BD30981.pf\"",
+          "command_lang": "PowerShell",
+          "tip": "짧게 실행되고 바로 종료된 wscript.exe·tar.exe·curl.exe는 Windows Prefetch 플러시 지연으로 인해 .pf 파일이 아직 생성되지 않았을 수 있습니다. 실전 침해사고에서도 단일 아티팩트 결손은 흔하므로 Sysmon 로그와 LNK·디스크 증거를 교차 검증합니다."
         }
       ],
       "what_to_observe": [
@@ -239,9 +242,9 @@
           "body": "첫 번째 POST(/telemetry/heartbeat, ITOps-AssetAgent/2.1)는 승인된 정상 작업(CHG-2026-0412)입니다. 두 번째 POST 패킷을 우클릭 -> Follow -> HTTP Stream 하면 비정상 User-Agent와 함께 바디 첫 2바이트가 PK(ZIP)로 시작하는 것을 눈으로 확인할 수 있습니다."
         },
         {
-          "heading": "3) File -> Export Objects -> HTTP (또는 tshark)로 유출 요청 목록을 검증합니다",
-          "body": "tshark CLI로도 전체 HTTP 요청 요약과 User-Agent를 1초 만에 뽑을 수 있습니다.",
-          "command": "& \"C:\\Program Files\\Wireshark\\tshark.exe\" -r \"D:\\DFIR-Platform\\evidence-vault\\IR-00\\IR00_capture.pcap\" -Y \"http.request\" -T fields -e frame.number -e ip.src -e ip.dst -e tcp.dstport -e http.request.method -e http.request.uri -e http.user_agent",
+          "heading": "3) tshark로 전체 HTTP 요청을 요약하고 유출 페이로드를 카빙해 SHA-256 해시를 교차 검증합니다",
+          "body": "Wireshark GUI에서는 File -> Export Objects -> HTTP에서 sync%3fid=fin04(2,910 bytes)를 저장할 수 있습니다. 아래 PowerShell 명령으로 요청 목록 조회, HTTP 페이로드 자동 카빙, SHA-256 해시 계산까지 한 번에 실행해 Step 3에서 .E01에서 복원한 삭제 파일 해시(2362d3a9...)와 100% 동일한지 검증하세요.",
+          "command": "& \"C:\\Program Files\\Wireshark\\tshark.exe\" -r \"D:\\DFIR-Platform\\evidence-vault\\IR-00\\IR00_capture.pcap\" -Y \"http.request\" -T fields -e frame.number -e ip.src -e ip.dst -e tcp.dstport -e http.request.method -e http.request.uri -e http.user_agent\nNew-Item -ItemType Directory -Force \"C:\\dfir-hot\\active-analysis\\IR-00\\http_objects\" | Out-Null\n& \"C:\\Program Files\\Wireshark\\tshark.exe\" -r \"D:\\DFIR-Platform\\evidence-vault\\IR-00\\IR00_capture.pcap\" --export-objects \"http,C:\\dfir-hot\\active-analysis\\IR-00\\http_objects\"\nGet-FileHash \"C:\\dfir-hot\\active-analysis\\IR-00\\http_objects\\sync%3fid=fin04\" -Algorithm SHA256",
           "command_lang": "PowerShell"
         }
       ],
@@ -265,16 +268,20 @@
       "tools": [
         { "name": "포털 우측 VM 인스턴스 패널", "path": "ir00-wkstn01 (@post-incident)" },
         { "name": "VMware Workstation", "path": "C:\\Program Files\\VMware\\VMware Workstation\\vmware.exe" },
-        { "name": "Autoruns64 (선택)", "path": "D:\\Tools\\SysinternalsSuite\\Autoruns64.exe" }
+        { "name": "VM 로컬 비밀번호 파일", "path": "D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt" }
       ],
       "actions": [
         {
-          "heading": "1) 포털 우측 'VM 인스턴스' 카드에서 '인스턴스 생성하기 (Linked Clone)'를 클릭합니다",
-          "body": "스냅샷이 post-incident로 지정되어 있습니다. '생성 후 시작'을 체크하고 생성하면 원본 16GB 골든 이미지를 복사하지 않고 C:\\dfir-hot\\active-vms\\ir00-wkstn01 에 델타 디스크만으로 수 초 만에 복제됩니다."
+          "heading": "1) 포털 우측 'VM 인스턴스' 카드에서 Linked Clone을 생성하고 GUI 화면으로 시작합니다",
+          "body": "'인스턴스 생성하기 (Linked Clone)'를 클릭하면 스냅샷이 post-incident로 지정되어 있습니다. '생성 후 시작'과 'VMware 화면으로 열기 (GUI)'를 모두 체크하고 생성하면 C:\\dfir-hot\\active-vms\\ir00-wkstn01 에 델타 디스크만으로 수 초 만에 복제된 뒤 VMware Workstation 창이 열립니다.",
+          "tip": "원본 16GB 골든 이미지가 외장 USB HDD(D:)에 있어 첫 콜드 부팅에는 Windows 로그인 화면 표시까지 약 2분 정도 걸릴 수 있습니다."
         },
         {
-          "heading": "2) VMware Workstation 화면(또는 RDP)에서 dfiradmin으로 로그인해 현장을 직접 확인합니다",
-          "body": "비밀번호는 D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt 의 win10-22h2-base 줄을 참조하세요. 로그인 후 아래 위치에 남아 있는 흔적을 직접 눈으로 확인해 보세요:\n- C:\\Users\\dfiradmin\\Downloads\\Q4_Invoice_Review_2026.lnk\n- C:\\Users\\Public\\Documents\\winupdate_sync.cmd 및 sync_monitor.cmd\n- 레지스트리 편집기(regedit) 또는 Autoruns64의 Logon 탭에서 OneDriveHealthSync 항목"
+          "heading": "2) 게스트 Windows 10에 dfiradmin으로 로그인해 파일·레지스트리·예약 작업 흔적을 직접 확인합니다",
+          "body": "비밀번호는 호스트의 D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt 파일에서 win10-22h2-base 줄을 참조하세요. 게스트 내부 PowerShell(또는 regedit)에서 아래 명령을 실행하면 남아 있는 2단계 스크립트, 삭제되지 않은 .lnk, 지속성 Run 키(HKEY_USERS\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Run), 그리고 승인된 정상 예약 작업(ITOps-WeeklyAssetAudit)을 직접 볼 수 있습니다.",
+          "command": "Get-ChildItem \"C:\\Users\\dfiradmin\\Downloads\", \"C:\\Users\\Public\\Documents\"\nreg query \"HKU\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\"\nschtasks /query /tn \"ITOps-WeeklyAssetAudit\" /fo LIST",
+          "command_lang": "Guest PowerShell",
+          "tip": "OneDriveHealthSync 키는 HKCU가 아니라 HKEY_USERS\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Run에 기록되어 있습니다. 또한 E: 데이터 볼륨은 이미징(.E01) 직후 안전 분리되어 있으므로 재무 문서 원본은 Step 3의 IR00_finance_vol.E01에서 확인합니다."
         },
         {
           "heading": "3) 확인이 끝나면 우측 'VM 인스턴스' 카드에서 종료 -> 삭제를 눌러 핫 스토리지를 비웁니다",
@@ -344,7 +351,7 @@
       "actions": [
         {
           "heading": "1) 상단 'IR 보고서' 탭에서 6개 항목을 작성하고 저장합니다",
-          "body": "아래 핵심 요소가 빠지지 않도록 정리해 입력하세요:\n- 침해 원인(Root Cause): Q4_Invoice_Review_2026.lnk/.vbs를 wscript.exe로 실행해 스테이징·지속성·유출로 이어진 경위\n- UTC 타임라인: 05:58:40Z~05:58:46Z 핵심 행위 순서\n- IOCs: 10.10.10.1:8443/upload/sync?id=fin04, 위장 ZIP SHA-256, OneDriveHealthSync, winupdate_sync.cmd, sync_monitor.cmd\n- 확산 차단(Containment): win10-22h2-base 네트워크 격리, 10.10.10.1:8443 차단, 상주 프로세스 PID 2900 종료\n- 원인 제거(Eradication): OneDriveHealthSync Run 키 삭제, sync_monitor.cmd / winupdate_sync.cmd / .lnk 제거\n- 복구 및 교훈(Recovery & Lessons): wscript/VBS 실행 차단 정책 적용, 신규 탐지 룰 DET-01·DET-02 배포, 유출된 Q4_Payroll_Confidential.csv·계좌 정보 후속 조치"
+          "body": "아래 핵심 요소가 빠지지 않도록 정리해 입력하세요:\n- 침해 원인(Root Cause): Q4_Invoice_Review_2026.lnk/.vbs를 wscript.exe로 실행해 스테이징·지속성·유출로 이어진 경위\n- UTC 타임라인: 05:58:44Z(wscript.exe) -> 05:58:46Z(tar.exe·reg.exe·curl.exe·sync_monitor.cmd), 게이트웨이 수신 05:58:40Z(호스트·게스트 간 ~6초 시계 오차 반영)\n- IOCs: 10.10.10.1:8443/upload/sync?id=fin04, 위장 ZIP SHA-256(2362d3a9...), OneDriveHealthSync, winupdate_sync.cmd, sync_monitor.cmd\n- 확산 차단(Containment): win10-22h2-base 네트워크 격리, 10.10.10.1:8443 차단, 상주 프로세스 PID 2900 종료\n- 원인 제거(Eradication): OneDriveHealthSync Run 키 삭제, sync_monitor.cmd / winupdate_sync.cmd / .lnk 제거\n- 복구 및 교훈(Recovery & Lessons): wscript/VBS 실행 차단 정책 적용, 신규 탐지 룰 DET-01·DET-02 배포, 유출된 Q4_Payroll_Confidential.csv·계좌 정보 후속 조치"
         },
         {
           "heading": "2) 보고서 평가 항목 충족도 100%를 확인한 뒤 C:\\dfir-hot 작업 폴더를 정리합니다",

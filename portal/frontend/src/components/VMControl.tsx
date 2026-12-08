@@ -61,6 +61,7 @@ export function CloneDialog({
   const [instance, setInstance] = useState(name)
   const [snap, setSnap] = useState(snapshot ?? template.base_snapshot ?? "")
   const [auto, setAuto] = useState(false)
+  const [gui, setGui] = useState(true)
   const action = useAction()
   return (
     <Modal
@@ -79,6 +80,7 @@ export function CloneDialog({
               instance_name: instance.trim(),
               snapshot: snap.trim() || null,
               auto_start: auto,
+              gui: auto && gui,
             })
             record(r.instance_name, r)
             refresh()
@@ -120,6 +122,12 @@ export function CloneDialog({
           <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
           생성 후 시작
         </label>
+        {auto && (
+          <label className="check-row">
+            <input type="checkbox" checked={gui} onChange={(e) => setGui(e.target.checked)} />
+            VMware 화면으로 열기 (GUI)
+          </label>
+        )}
         <Diagnostic message={action.error} />
         <button className="primary" disabled={action.busy || !instance.trim()}>
           <CopyPlus size={14} aria-hidden="true" />
@@ -142,9 +150,9 @@ export function VMButtons({ vm, refresh }: { vm: Instance; refresh: () => void }
   return (
     <>
       <div className="actions vm-buttons">
-        <button disabled={action.busy || vm.running} onClick={() => execute(() => api.start(vm.name))}>
+        <button disabled={action.busy || vm.running} onClick={() => execute(() => api.start(vm.name, true))}>
           <Play aria-hidden="true" />
-          시작
+          시작 (GUI)
         </button>
         <button disabled={action.busy || !vm.running} onClick={() => execute(() => api.suspend(vm.name))}>
           <Pause aria-hidden="true" />

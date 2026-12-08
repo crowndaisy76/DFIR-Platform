@@ -265,6 +265,7 @@ export interface CloneInput {
   instance_name: string
   snapshot: string | null
   auto_start: boolean
+  gui?: boolean
 }
 export interface VMOperation {
   instance_name: string
