@@ -21,8 +21,14 @@ export function utc(value: string) {
   const stamp = new Date(epoch ? Number(value) * 1000 : iso)
   return Number.isNaN(stamp.getTime()) ? value : stamp.toISOString().replace("T", " ").replace(".000Z", "Z")
 }
-export const valueText = (v: Json | undefined): string =>
-  v == null ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v)
+export const valueText = (v: Json | undefined): string => {
+  if (v == null) return "—"
+  if (Array.isArray(v)) {
+    const unique = [...new Set(v.map((item) => (typeof item === "object" ? JSON.stringify(item) : String(item))))]
+    return unique.length === 1 ? unique[0] : unique.join(", ")
+  }
+  return typeof v === "object" ? JSON.stringify(v) : String(v)
+}
 export const cleanTitle = (s: string) => s.replace(/^\[MOCKUP\]\s*/i, "")
 export const difficulty = (s: string) =>
   ({ beginner: "초급", intermediate: "중급", advanced: "고급" })[s] ?? s

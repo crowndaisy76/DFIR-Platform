@@ -66,6 +66,6 @@ def frontend(resource: str):
     path = (root / resource).resolve()
     if not path.is_relative_to(root):
         raise HTTPException(404)
-    if path.is_file():
+    if path.is_file() and path != index:
         return FileResponse(path)
-    return FileResponse(index)
+    return FileResponse(index, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
