@@ -29,6 +29,7 @@ import shutil
 import sys
 import tempfile
 from tempfile import NamedTemporaryFile
+import time
 from types import SimpleNamespace
 from typing import Any, Sequence
 import zipfile
@@ -1188,6 +1189,35 @@ def _run_splunk_ingest(
     raise PlatformError("lab.orchestrator.ingest_logs does not expose a supported ingest entrypoint")
 
 
+def _resume_vm_if_suspended(
+    cfg: Config,
+    vmx_file: Path,
+    *,
+    user: str | None,
+    password: str | None,
+    timeout_s: int = 120,
+) -> None:
+    """Resume a VM suspended by acquire.memory() and wait for Guest RPC before running live triage."""
+    listed = {
+        Path(line.strip()).resolve()
+        for line in vmrun(cfg, "list").splitlines()[1:]
+        if line.strip()
+    }
+    if vmx_file.resolve() in listed:
+        return
+    vmrun(cfg, "start", vmx_file, "nogui", timeout=300)
+    if not user or not password:
+        return
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            _vmrun_guest(cfg, user, password, "listProcessesInGuest", vmx_file, timeout=30)
+            return
+        except PlatformError:
+            time.sleep(3)
+    raise PlatformError(f"Guest RPC did not recover within {timeout_s}s after resuming {vmx_file.name}")
+
+
 def run_capture(cfg: Config, options: CaptureOptions) -> dict[str, Any]:
     """Execute or dry-run the full-stack IR capture and case packaging pipeline."""
     flags = validate_options(cfg, options)
@@ -1322,6 +1352,7 @@ def run_capture(cfg: Config, options: CaptureOptions) -> dict[str, Any]:
         )
 
     # 2. Host triage (pre_acquired & hybrid only; skipped in live_acquisition).
+    # If acquire.memory() suspended the VM in step 1, resume it before running guest triage.
     # In hybrid mode, snapshot before triage and revert+delete afterward so the Golden VM
     # stays uncontaminated by KAPE / native collector Prefetch & EVTX artifacts.
     if flags["will_triage"]:
@@ -1329,6 +1360,13 @@ def run_capture(cfg: Config, options: CaptureOptions) -> dict[str, Any]:
         pre_triage_snap = "_dfir_pre_triage"
         took_pre_triage_snap = False
         src_vmx_file = vmx_path(cfg, options.vmx)
+        if flags["will_memory"]:
+            _resume_vm_if_suspended(
+                cfg,
+                src_vmx_file,
+                user=options.user,
+                password=resolved_password,
+            )
         if flags["will_freeze_golden"]:
             vmrun(cfg, "snapshot", src_vmx_file, pre_triage_snap, timeout=300)
             took_pre_triage_snap = True

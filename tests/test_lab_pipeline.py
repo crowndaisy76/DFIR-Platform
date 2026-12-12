@@ -260,18 +260,24 @@ def test_full_six_stage_pipeline_lifecycle_and_provenance(pipeline_cfg: Config, 
     monkeypatch.setattr(cap, "run_capture", fake_run_capture)
     monkeypatch.setattr(cap, "build_pcap_helper", lambda *a, **kw: {"shell_preview": "tshark -i VMnet8"})
 
-    # 1. init
+    # 1. init (including Stage 0.5 environment setup script)
+    setup_ps1 = tmp_path / "provision_app.ps1"
+    setup_ps1.write_text("Write-Output 'APP_READY'\n", encoding="utf-8")
+
     init_res = lp.init_session(
         pipeline_cfg,
         case_id="IR-99",
         template_id="winserver2022-base",
         mode="hybrid",
+        setup_script_path=str(setup_ps1),
         noise_spec_path=str(ROOT / "examples" / "noise_specs" / "enterprise_fileserver_q4.yaml"),
         public_cves=("CVE-2021-42013",),
         user="dfiradmin",
         password=secret_pw,
     )
     assert init_res["ledger"]["state"] == "AWAITING_HUMAN_SIMULATION"
+    assert init_res["ledger"]["environment_setup"]["script_filename"] == "provision_app.ps1"
+    assert len(init_res["ledger"]["environment_setup"]["script_sha256"]) == 64
     assert secret_pw not in json.dumps(init_res)
     assert secret_pw not in lp.ledger_path(pipeline_cfg, "IR-99").read_text(encoding="utf-8")
 
@@ -307,6 +313,7 @@ def test_full_six_stage_pipeline_lifecycle_and_provenance(pipeline_cfg: Config, 
     prov = json.loads(prov_path.read_text(encoding="utf-8"))
     assert secret_pw not in prov_path.read_text(encoding="utf-8")
     assert prov["architecture"] == "separation-of-concerns-hitl-v1"
+    assert prov["environment_setup"]["script_filename"] == "provision_app.ps1"
     assert prov["human_simulation_gate"]["ai_offensive_code_used"] is False
     assert prov["human_simulation_gate"]["public_cves"] == ["CVE-2021-42013"]
     assert prov["acquisition"]["order_of_volatility_enforced"] is True

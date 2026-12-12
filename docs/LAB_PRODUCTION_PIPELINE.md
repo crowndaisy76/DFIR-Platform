@@ -15,10 +15,10 @@
 
 ```mermaid
 flowchart LR
-    S0["Stage 0: INIT -> PROVISIONED\n(vm_manager.py Linked Clone + VMCI + Boot)"] --> S1["Stage 1: BASELINE_READY\n(noise_generator.py 정상 업무 노이즈\n+ pre-incident-baseline 스냅샷)"]
+    S0["Stage 0: INIT -> PROVISIONED\n(vm_manager.py Linked Clone + VMCI + Boot)\n+ Stage 0.5: --setup-script 앱·서비스 구축"] --> S1["Stage 1: BASELINE_READY\n(noise_generator.py 정상 업무 노이즈\n+ pre-incident-baseline 스냅샷)"]
     S1 --> S2["Stage 2: STAGE2_RUNNING -> SIMULATION_COMPLETED\n플러그인 어댑터 무인 실행:\n1) atomic (Red Canary Invoke-AtomicTest 오프라인 번들)\n2) caldera (MITRE Caldera v5 REST API)\n3) hook (로컬 시나리오 훅, 격리 서브넷 가드)\n※ 선택: hitl 수동 게이트"]
-    S2 --> S3["Stage 3: RFC 3227 채증 (capture_lab_ir.py)\n1) RAM 덤프(vmss2core) 최우선\n2) _dfir_pre_triage 스냅샷 격리\n3) KAPE / Native / Linux 수집\n4) 격리 스냅샷 복원·삭제\n5) post-incident 골든 VM 동결"]
-    S3 --> S4["Stage 4: SIEM 정규화 적재\n(ingest_logs.py: 7za Deflate64 + EvtxECmd\n/ Linux tar -> Splunk HEC)"]
+    S2 --> S3["Stage 3: RFC 3227 채증 (capture_lab_ir.py)\n1) RAM 덤프(vmss2core) 최우선 -> VM 자동 재개\n2) _dfir_pre_triage 스냅샷 격리\n3) KAPE / Native / Linux 수집\n4) 격리 스냅샷 복원·삭제\n5) post-incident 골든 VM 동결"]
+    S3 --> S4["Stage 4: SIEM 정규화 적재\n(ingest_logs.py: 7za Deflate64 + EvtxECmd\n/ Linux tar / Apache -> Splunk HEC)"]
     S4 --> S5["Stage 5: ACQUIRED -> PUBLISHED\n(storage_sync.py SHA-256 아카이빙\n+ case_manifest.yaml + build_provenance.json\n+ C:\\dfir-hot 0 GiB 회수)"]
 ```
 
@@ -78,23 +78,26 @@ flowchart LR
 ## 6. 표준 운영 절차 (SOP Runbook)
 
 ### 6.1 단일 명령 무인 케이스 제작 (`lab_pipeline.py build`)
+시나리오별 앱·서비스(웹앱, SMB 파일공유, DB 등)가 필요한 경우 `--setup-script`로 Stage 0.5를 추가하여 베이스 OS를 매번 다른 환경으로 분화시킬 수 있습니다.
+
 ```powershell
 # 1) 공식 Atomic Red Team 카탈로그 검색 및 플랜 사전 검증 (353개 기법 오프라인 조회)
 python lab/orchestrator/stage2_runners.py list-atomics --os windows --query discovery --limit 10
 python lab/orchestrator/stage2_runners.py validate-plan --plan examples/stage2_plans/windows_discovery_telemetry.yaml --os windows
 
-# 2) 드라이런으로 템플릿·노이즈·Stage 2 플랜·상태 전이 사전 검증
+# 2) 드라이런으로 템플릿·Stage 0.5·노이즈·Stage 2 플랜·상태 전이 사전 검증
 python lab/orchestrator/lab_pipeline.py build `
   --case IR-02 --template winserver2022-base --mode hybrid `
   --noise-spec examples/noise_specs/enterprise_fileserver_q4.yaml `
   --stage2-plan examples/stage2_plans/windows_discovery_telemetry.yaml `
   --dry-run
 
-# 3) 단일 무인 실행 (Stage 0 복제·부팅 -> Stage 1 노이즈 -> Stage 2 오프라인 Atomic 실행 -> Stage 3 RAM+KAPE+골든VM -> Stage 4 Splunk -> Stage 5 아카이브·정리)
+# 3) 단일 무인 실행 (Stage 0 -> Stage 0.5 앱/서비스 -> Stage 1 노이즈 -> Stage 2 오프라인 Atomic -> Stage 3 RAM+자동재개+KAPE+골든VM -> Stage 4 Splunk -> Stage 5 아카이브·정리)
 $env:DFIR_GUEST_PASSWORD = "DfirLab2026!"
 python lab/orchestrator/lab_pipeline.py build `
   --case IR-02 --template winserver2022-base --mode hybrid `
   --title "신규 침해사고 시나리오 제목" `
+  --setup-script D:\DFIR-Platform\local-playbooks\setup_ir02_service.ps1 `
   --noise-spec examples/noise_specs/enterprise_fileserver_q4.yaml `
   --stage2-plan examples/stage2_plans/windows_discovery_telemetry.yaml `
   --triage-method kape --kape-target "!SANS_Triage" `

@@ -802,7 +802,9 @@ def test_hybrid_order_of_volatility_and_pre_triage_snapshot_isolation(lab_cfg: C
 
     def fake_vmrun(cfg, *args, **kwargs):
         cmd = args[0] if args[0] != "-gu" else args[4]
-        if cmd == "snapshot":
+        if cmd == "start":
+            timeline.append("resume_after_memory")
+        elif cmd == "snapshot":
             timeline.append(f"snapshot:{args[2]}")
         elif cmd == "revertToSnapshot":
             timeline.append(f"revert:{args[2]}")
@@ -835,7 +837,8 @@ def test_hybrid_order_of_volatility_and_pre_triage_snapshot_isolation(lab_cfg: C
     )
     cap.run_capture(lab_cfg, opts)
 
-    assert timeline.index("memory") < timeline.index("snapshot:_dfir_pre_triage")
+    assert timeline.index("memory") < timeline.index("resume_after_memory")
+    assert timeline.index("resume_after_memory") < timeline.index("snapshot:_dfir_pre_triage")
     assert timeline.index("snapshot:_dfir_pre_triage") < timeline.index("triage")
     assert timeline.index("triage") < timeline.index("revert:_dfir_pre_triage")
     assert timeline.index("revert:_dfir_pre_triage") < timeline.index("delete:_dfir_pre_triage")

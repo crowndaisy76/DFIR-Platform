@@ -36,8 +36,8 @@ from lab.orchestrator import capture_lab_ir as cap
 from lab.orchestrator import noise_generator as ng
 from lab.orchestrator import stage2_runners as s2
 from lab.orchestrator import vm_manager as vm
-from lab.orchestrator.config_loader import Config, PlatformError, ROOT, child
-from lab.orchestrator.core import cli, remove_tree
+from lab.orchestrator.config_loader import Config, PlatformError, ROOT, checked_path, child
+from lab.orchestrator.core import cli, fingerprint, remove_tree
 
 PIPELINE_VERSION = "2.0.0"
 ARCHITECTURE_TAG = "separation-of-concerns-hitl-v1"
@@ -224,6 +224,89 @@ def _resolve_password(password: str | None) -> str | None:
     return env_pw if env_pw else None
 
 
+def _run_guest_setup_script(
+    cfg: Config,
+    vmx_file: Path,
+    os_family: str,
+    setup_file: Path,
+    *,
+    user: str,
+    password: str,
+    timeout: int = 300,
+) -> dict[str, Any]:
+    """Stage 0.5: Provision a scenario-specific service/application environment inside the guest before Stage 1."""
+    setup_fp = fingerprint(setup_file)
+    start_utc = _utc_now()
+    suffix = setup_file.suffix.lower()
+
+    if os_family == "windows":
+        guest_dir = r"C:\Windows\Temp\dfir_setup"
+        guest_path = rf"{guest_dir}\{setup_file.name}"
+        vm.vmrun(
+            cfg, "-gu", user, "-gp", password, "createDirectoryInGuest", vmx_file, guest_dir,
+            sensitive=True, timeout=60, accepted=(0, 1),
+        )
+        try:
+            vm.vmrun(
+                cfg, "-gu", user, "-gp", password, "copyFileFromHostToGuest", vmx_file,
+                setup_file, guest_path, sensitive=True, timeout=120,
+            )
+            if suffix == ".ps1":
+                prog = s2.POWERSHELL_GUEST_EXE
+                pargs = ("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", guest_path)
+            elif suffix in (".bat", ".cmd"):
+                prog = r"C:\Windows\System32\cmd.exe"
+                pargs = ("/c", guest_path)
+            else:
+                prog = guest_path
+                pargs = ()
+            vm.vmrun(
+                cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+                prog, *pargs, sensitive=True, timeout=timeout,
+            )
+        finally:
+            try:
+                vm.vmrun(
+                    cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+                    s2.POWERSHELL_GUEST_EXE, "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-Command",
+                    f"Remove-Item -LiteralPath '{guest_dir}' -Recurse -Force -ErrorAction SilentlyContinue",
+                    sensitive=True, timeout=120, accepted=(0, 1),
+                )
+            except PlatformError:
+                pass
+    else:
+        guest_dir = "/tmp/dfir_setup"
+        guest_path = f"{guest_dir}/{setup_file.name}"
+        vm.vmrun(
+            cfg, "-gu", user, "-gp", password, "createDirectoryInGuest", vmx_file, guest_dir,
+            sensitive=True, timeout=60, accepted=(0, 1),
+        )
+        try:
+            vm.vmrun(
+                cfg, "-gu", user, "-gp", password, "copyFileFromHostToGuest", vmx_file,
+                setup_file, guest_path, sensitive=True, timeout=120,
+            )
+            prog = "/usr/bin/python3" if suffix == ".py" else "/bin/bash"
+            vm.vmrun(
+                cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+                prog, guest_path, sensitive=True, timeout=timeout,
+            )
+        finally:
+            try:
+                vm.vmrun(
+                    cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+                    "/bin/rm", "-rf", guest_dir, sensitive=True, timeout=60, accepted=(0, 1),
+                )
+            except PlatformError:
+                pass
+
+    return {
+        "script_filename": setup_file.name,
+        "script_sha256": setup_fp["sha256"],
+        "window_utc": {"start": start_utc, "end": _utc_now()},
+    }
+
+
 def init_session(
     cfg: Config,
     *,
@@ -238,6 +321,7 @@ def init_session(
     golden_vm_name: str | None = None,
     splunk_index: str | None = None,
     public_cves: tuple[str, ...] = (),
+    setup_script_path: str | None = None,
     noise_spec_path: str | None = None,
     noise_profile: str | None = None,
     noise_seed: int = 2026,
@@ -280,6 +364,14 @@ def init_session(
 
     if noise_spec_path and noise_profile:
         raise PlatformError("Pass either --noise-spec or --noise-profile, not both")
+
+    setup_file: Path | None = None
+    setup_sha256: str | None = None
+    if setup_script_path:
+        setup_file = checked_path(setup_script_path)
+        if not setup_file.is_file():
+            raise PlatformError(f"Environment setup script missing: {setup_file}")
+        setup_sha256 = fingerprint(setup_file)["sha256"]
 
     # Resolve & validate scenario noise spec (even in dry-run!).
     noise_plan: dict[str, Any] | None = None
@@ -338,6 +430,9 @@ def init_session(
             "golden_vm_name": resolved_golden,
             "splunk_index": resolved_index,
             "public_cves": list(public_cves),
+            "environment_setup": (
+                {"script_filename": setup_file.name, "script_sha256": setup_sha256} if setup_file else None
+            ),
             "noise": None
             if skip_noise
             else {
@@ -361,8 +456,10 @@ def init_session(
         }
 
     resolved_password = _resolve_password(password)
-    if not skip_noise and not resolved_password:
-        raise PlatformError("Guest password is required for baseline noise injection (pass --password or DFIR_GUEST_PASSWORD)")
+    if (not skip_noise or setup_file is not None) and not resolved_password:
+        raise PlatformError(
+            "Guest password is required for setup/noise execution (pass --password or DFIR_GUEST_PASSWORD)"
+        )
 
     created_at = _utc_now()
     ledger: dict[str, Any] = {
@@ -435,6 +532,25 @@ def init_session(
         {"vmx": str(clone_vmx), "rpc": rpc_info},
     )
     _atomic_write_json(existing_ledger, ledger)
+
+    # Stage 0.5: Optional scenario-specific service/application environment provisioning
+    if setup_file is not None and resolved_password:
+        setup_info = _run_guest_setup_script(
+            cfg,
+            clone_vmx,
+            os_family,
+            setup_file,
+            user=user,
+            password=resolved_password,
+        )
+        ledger["environment_setup"] = setup_info
+        _record_transition(
+            ledger,
+            "PROVISIONED",
+            f"Provisioned scenario environment via {setup_file.name}",
+            {"script_sha256": setup_info["script_sha256"]},
+        )
+        _atomic_write_json(existing_ledger, ledger)
 
     # Stage 1: Benign corporate baseline noise injection
     if not skip_noise and noise_plan is not None:
@@ -811,6 +927,8 @@ def _build_provenance_record(
         },
         "state_transitions": ledger.get("transitions", []),
     }
+    if ledger.get("environment_setup"):
+        record["environment_setup"] = ledger["environment_setup"]
     if s2_exec:
         record["stage2_execution"] = s2_exec
     return record
@@ -1004,6 +1122,7 @@ def build_case_unattended(
     golden_vm_name: str | None = None,
     splunk_index: str | None = None,
     public_cves: tuple[str, ...] = (),
+    setup_script_path: str | None = None,
     noise_spec_path: str | None = None,
     noise_profile: str | None = None,
     noise_seed: int = 2026,
@@ -1086,6 +1205,7 @@ def build_case_unattended(
             golden_vm_name=golden_vm_name,
             splunk_index=splunk_index,
             public_cves=merged_cves,
+            setup_script_path=setup_script_path,
             noise_spec_path=noise_spec_path,
             noise_profile=noise_profile,
             noise_seed=noise_seed,
@@ -1130,6 +1250,7 @@ def build_case_unattended(
         golden_vm_name=golden_vm_name,
         splunk_index=splunk_index,
         public_cves=merged_cves,
+        setup_script_path=setup_script_path,
         noise_spec_path=noise_spec_path,
         noise_profile=noise_profile,
         noise_seed=noise_seed,
@@ -1221,6 +1342,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--golden-vm-name", help="Target post-incident Golden VM name")
     p_init.add_argument("--splunk-index", help="Target Splunk index (default: case_<case_id>)")
     p_init.add_argument("--public-cve", action="append", default=[], dest="public_cves", help="Public CVE ID (repeatable)")
+    p_init.add_argument("--setup-script", help="Stage 0.5 guest script to provision scenario apps/services before baseline")
     p_init.add_argument("--noise-spec", help="Path to YAML/JSON scenario persona noise spec")
     p_init.add_argument("--noise-profile", choices=ng.BUILTIN_PROFILES, help="Built-in noise profile")
     p_init.add_argument("--noise-seed", type=int, default=2026)
@@ -1303,6 +1425,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_bld.add_argument("--golden-vm-name")
     p_bld.add_argument("--splunk-index")
     p_bld.add_argument("--public-cve", action="append", default=[], dest="public_cves")
+    p_bld.add_argument("--setup-script", help="Stage 0.5 guest script to provision scenario apps/services before baseline")
     p_bld.add_argument("--noise-spec")
     p_bld.add_argument("--noise-profile", choices=ng.BUILTIN_PROFILES)
     p_bld.add_argument("--noise-seed", type=int, default=2026)
@@ -1352,6 +1475,7 @@ def main(argv: list[str] | None = None) -> int:
             golden_vm_name=args.golden_vm_name,
             splunk_index=args.splunk_index,
             public_cves=tuple(args.public_cves),
+            setup_script_path=args.setup_script,
             noise_spec_path=args.noise_spec,
             noise_profile=args.noise_profile,
             noise_seed=args.noise_seed,
@@ -1434,6 +1558,7 @@ def main(argv: list[str] | None = None) -> int:
             golden_vm_name=args.golden_vm_name,
             splunk_index=args.splunk_index,
             public_cves=tuple(args.public_cves),
+            setup_script_path=args.setup_script,
             noise_spec_path=args.noise_spec,
             noise_profile=args.noise_profile,
             noise_seed=args.noise_seed,
