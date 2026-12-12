@@ -1,0 +1,126 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "https://dfir-platform.local/schemas/stage2_plan.schema.yaml"
+title: "DFIR Platform Stage 2 Automated Emulation Plan"
+description: >-
+  Declarative schema for Stage 2 automated telemetry emulation inside isolated lab VMs.
+  Supports official Red Canary Atomic Red Team test references, MITRE Caldera REST
+  operations, and user-supplied local scenario hooks. Also serves as the Structured Outputs
+  contract for local LLM / RAG Purple-Team Scenario Planners.
+type: object
+additionalProperties: false
+required:
+  - plan_id
+  - adapter
+  - os_family
+properties:
+  plan_id:
+    type: string
+    pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{1,63}$"
+  description:
+    type: string
+    maxLength: 400
+  adapter:
+    type: string
+    enum: ["atomic", "caldera", "hook"]
+  os_family:
+    type: string
+    enum: ["windows", "linux"]
+  public_cves:
+    type: array
+    maxItems: 10
+    items:
+      type: string
+      pattern: "^CVE-\\d{4}-\\d{4,}$"
+  atomic_tests:
+    type: array
+    maxItems: 25
+    description: "Ordered list of official Red Canary Atomic Red Team tests (required when adapter='atomic')."
+    items:
+      type: object
+      additionalProperties: false
+      required: ["technique_id", "test_number"]
+      properties:
+        technique_id:
+          type: string
+          pattern: "^T\\d{4}(?:\\.\\d{3})?$"
+        test_number:
+          type: integer
+          minimum: 1
+          maximum: 99
+        label:
+          type: string
+          maxLength: 120
+        input_args:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 240
+        delay_seconds:
+          type: integer
+          minimum: 0
+          maximum: 120
+        timeout_seconds:
+          type: integer
+          minimum: 10
+          maximum: 600
+        get_prereqs:
+          type: boolean
+        cleanup:
+          type: boolean
+  caldera:
+    type: object
+    additionalProperties: false
+    description: "MITRE Caldera v5 REST operation parameters (required when adapter='caldera')."
+    required: ["adversary_id"]
+    properties:
+      url:
+        type: string
+        format: uri
+        pattern: "^https?://"
+      adversary_id:
+        type: string
+        minLength: 1
+        maxLength: 128
+      group:
+        type: string
+        maxLength: 64
+      planner:
+        type: string
+        maxLength: 64
+      source:
+        type: string
+        maxLength: 128
+      operation_name:
+        type: string
+        maxLength: 128
+      poll_interval_seconds:
+        type: integer
+        minimum: 2
+        maximum: 60
+      timeout_seconds:
+        type: integer
+        minimum: 30
+        maximum: 1800
+  hook:
+    type: object
+    additionalProperties: false
+    description: "User-supplied local scenario script execution settings (required when adapter='hook')."
+    required: ["script_path", "target"]
+    properties:
+      script_path:
+        type: string
+        minLength: 1
+        maxLength: 300
+      target:
+        type: string
+        enum: ["guest", "host"]
+      args:
+        type: array
+        maxItems: 20
+        items:
+          type: string
+          maxLength: 240
+      timeout_seconds:
+        type: integer
+        minimum: 10
+        maximum: 1800

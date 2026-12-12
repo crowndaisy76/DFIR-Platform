@@ -34,12 +34,14 @@ if __package__ in (None, ""):
 
 from lab.orchestrator import capture_lab_ir as cap
 from lab.orchestrator import noise_generator as ng
+from lab.orchestrator import stage2_runners as s2
 from lab.orchestrator import vm_manager as vm
 from lab.orchestrator.config_loader import Config, PlatformError, ROOT, child
 from lab.orchestrator.core import cli, remove_tree
 
-PIPELINE_VERSION = "1.0.0"
+PIPELINE_VERSION = "2.0.0"
 ARCHITECTURE_TAG = "separation-of-concerns-hitl-v1"
+AUTOMATED_ARCHITECTURE_TAG = "pluggable-stage2-automated-v2"
 PRE_INCIDENT_SNAPSHOT = "pre-incident-baseline"
 LEDGER_FILENAME = "session_ledger.json"
 PROVENANCE_FILENAME = "build_provenance.json"
@@ -50,6 +52,8 @@ PIPELINE_STATES = (
     "PROVISIONED",
     "BASELINE_READY",
     "AWAITING_HUMAN_SIMULATION",
+    "STAGE2_RUNNING",
+    "SIMULATION_COMPLETED",
     "ACQUIRED",
     "PUBLISHED",
 )
@@ -580,6 +584,184 @@ def reset_baseline(
     return {"case_id": case_id, "state": ledger["state"], "snapshot": snap, "window_start_utc": sim_start}
 
 
+def _resolve_stage2_plan_from_args(
+    cfg: Config,
+    *,
+    os_family: str,
+    stage2_plan_path: str | None = None,
+    stage2_adapter: str | None = None,
+    atomic_spec: str | None = None,
+    caldera_url: str = "http://127.0.0.1:8888",
+    caldera_adversary_id: str | None = None,
+    caldera_group: str = "red",
+    caldera_planner: str = "atomic",
+    caldera_source: str | None = None,
+    caldera_timeout: int = 300,
+    hook_script: str | None = None,
+    hook_target: str = "guest",
+    hook_args: tuple[str, ...] = (),
+    hook_timeout: int = 300,
+    case_id: str = "case",
+) -> dict[str, Any]:
+    if stage2_plan_path:
+        return s2.load_stage2_plan(cfg, stage2_plan_path, expected_os=os_family, verify_catalog=True)
+    if not stage2_adapter:
+        raise PlatformError("Specify either --stage2-plan or --stage2-adapter (atomic, caldera, or hook)")
+    if stage2_adapter == "atomic":
+        if not atomic_spec:
+            raise PlatformError("--atomic-spec (e.g. T1082:1,T1016:1) is required when --stage2-adapter atomic")
+        raw = {
+            "plan_id": f"{case_id.lower()}-atomic",
+            "adapter": "atomic",
+            "os_family": os_family,
+            "atomic_tests": s2.parse_atomic_spec_string(atomic_spec),
+        }
+        return s2.validate_stage2_plan(cfg, raw, expected_os=os_family, verify_catalog=True)
+    if stage2_adapter == "caldera":
+        if not caldera_adversary_id:
+            raise PlatformError("--caldera-adversary-id is required when --stage2-adapter caldera")
+        cal: dict[str, Any] = {
+            "url": caldera_url,
+            "adversary_id": caldera_adversary_id,
+            "group": caldera_group,
+            "planner": caldera_planner,
+            "timeout_seconds": caldera_timeout,
+        }
+        if caldera_source:
+            cal["source"] = caldera_source
+        raw = {"plan_id": f"{case_id.lower()}-caldera", "adapter": "caldera", "os_family": os_family, "caldera": cal}
+        return s2.validate_stage2_plan(cfg, raw, expected_os=os_family, verify_catalog=False)
+    if stage2_adapter == "hook":
+        if not hook_script:
+            raise PlatformError("--hook-script is required when --stage2-adapter hook")
+        raw = {
+            "plan_id": f"{case_id.lower()}-hook",
+            "adapter": "hook",
+            "os_family": os_family,
+            "hook": {
+                "script_path": str(Path(hook_script)),
+                "target": hook_target,
+                "args": list(hook_args),
+                "timeout_seconds": hook_timeout,
+            },
+        }
+        return s2.validate_stage2_plan(cfg, raw, expected_os=os_family, verify_catalog=False)
+    raise PlatformError(f"Unsupported --stage2-adapter: {stage2_adapter!r}")
+
+
+def run_stage2_session(
+    cfg: Config,
+    *,
+    case_id: str,
+    stage2_plan_path: str | None = None,
+    stage2_adapter: str | None = None,
+    atomic_spec: str | None = None,
+    caldera_url: str = "http://127.0.0.1:8888",
+    caldera_adversary_id: str | None = None,
+    caldera_api_key: str | None = None,
+    caldera_group: str = "red",
+    caldera_planner: str = "atomic",
+    caldera_source: str | None = None,
+    caldera_timeout: int = 300,
+    hook_script: str | None = None,
+    hook_target: str = "guest",
+    hook_args: tuple[str, ...] = (),
+    hook_timeout: int = 300,
+    user: str | None = None,
+    password: str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Stage 2 (Automated): Execute a validated atomic/caldera/hook plan against an initialized lab session."""
+    ledger = load_ledger(cfg, case_id)
+    if ledger["state"] not in ("AWAITING_HUMAN_SIMULATION", "SIMULATION_COMPLETED"):
+        raise PlatformError(
+            f"Cannot run Stage 2 for {case_id!r} from state {ledger['state']!r} "
+            "(expected AWAITING_HUMAN_SIMULATION or SIMULATION_COMPLETED)"
+        )
+    os_family = ledger["template"]["os_family"]
+    work_vmx = ledger["work_vm"].get("vmx")
+    effective_user = user or ledger["work_vm"].get("user") or "dfiradmin"
+
+    plan = _resolve_stage2_plan_from_args(
+        cfg,
+        os_family=os_family,
+        stage2_plan_path=stage2_plan_path,
+        stage2_adapter=stage2_adapter,
+        atomic_spec=atomic_spec,
+        caldera_url=caldera_url,
+        caldera_adversary_id=caldera_adversary_id,
+        caldera_group=caldera_group,
+        caldera_planner=caldera_planner,
+        caldera_source=caldera_source,
+        caldera_timeout=caldera_timeout,
+        hook_script=hook_script,
+        hook_target=hook_target,
+        hook_args=hook_args,
+        hook_timeout=hook_timeout,
+        case_id=case_id,
+    )
+
+    if dry_run:
+        preview = s2.execute_stage2_plan(
+            cfg,
+            plan,
+            case_id=case_id,
+            vmx=work_vmx,
+            user=effective_user,
+            password=password,
+            caldera_api_key=caldera_api_key,
+            dry_run=True,
+        )
+        return {"dry_run": True, "case_id": case_id, "stage2_plan": plan, "preview": preview}
+
+    _record_transition(
+        ledger,
+        "STAGE2_RUNNING",
+        f"Starting automated Stage 2 ({plan['adapter']}: {plan['plan_id']})",
+        {"adapter": plan["adapter"], "plan_id": plan["plan_id"]},
+    )
+    _atomic_write_json(ledger_path(cfg, case_id), ledger)
+
+    s2_result = s2.execute_stage2_plan(
+        cfg,
+        plan,
+        case_id=case_id,
+        vmx=work_vmx,
+        user=effective_user,
+        password=password,
+        caldera_api_key=caldera_api_key,
+        dry_run=False,
+    )
+
+    ledger["stage2_execution"] = {
+        "automated": True,
+        "adapter": s2_result["adapter"],
+        "plan_id": s2_result["plan_id"],
+        "plan_sha256": s2_result["plan_sha256"],
+        "window_utc": s2_result["window_utc"],
+        "steps_executed": len(s2_result.get("steps") or []),
+        "steps": s2_result.get("steps") or [],
+        "execution_log_path": s2_result.get("execution_log_path"),
+        "atomic_csv_path": s2_result.get("atomic_csv_path"),
+        "caldera_report_path": s2_result.get("caldera_report_path"),
+        "provenance_meta": s2_result.get("provenance_meta") or {},
+    }
+    ledger["human_simulation_gate"]["window_utc"] = s2_result["window_utc"]
+    _record_transition(
+        ledger,
+        "SIMULATION_COMPLETED",
+        f"Completed automated Stage 2 ({s2_result['adapter']}, {len(s2_result.get('steps') or [])} steps)",
+        {"adapter": s2_result["adapter"], "plan_sha256": s2_result["plan_sha256"]},
+    )
+    _atomic_write_json(ledger_path(cfg, case_id), ledger)
+    return {
+        "dry_run": False,
+        "case_id": case_id,
+        "state": ledger["state"],
+        "stage2_result": s2_result,
+    }
+
+
 def _build_provenance_record(
     ledger: dict[str, Any],
     capture_result: dict[str, Any],
@@ -587,10 +769,12 @@ def _build_provenance_record(
     triage_method: str,
     capture_memory: bool,
 ) -> dict[str, Any]:
-    return {
+    s2_exec = ledger.get("stage2_execution")
+    arch = AUTOMATED_ARCHITECTURE_TAG if s2_exec else ARCHITECTURE_TAG
+    record: dict[str, Any] = {
         "schema_version": 1,
         "pipeline_version": PIPELINE_VERSION,
-        "architecture": ARCHITECTURE_TAG,
+        "architecture": arch,
         "generated_at_utc": _utc_now(),
         "case_id": ledger["case_id"],
         "title": ledger.get("title"),
@@ -627,6 +811,9 @@ def _build_provenance_record(
         },
         "state_transitions": ledger.get("transitions", []),
     }
+    if s2_exec:
+        record["stage2_execution"] = s2_exec
+    return record
 
 
 def finalize_session(
@@ -656,10 +843,10 @@ def finalize_session(
 ) -> dict[str, Any]:
     """Stage 3-5: Close HITL window, run RFC 3227 full-stack acquisition, write build_provenance.json, optional cleanup."""
     ledger = load_ledger(cfg, case_id)
-    if ledger["state"] not in ("AWAITING_HUMAN_SIMULATION", "ACQUIRED"):
+    if ledger["state"] not in ("AWAITING_HUMAN_SIMULATION", "SIMULATION_COMPLETED", "ACQUIRED"):
         raise PlatformError(
             f"Cannot finalize session {case_id!r} from state {ledger['state']!r} "
-            "(expected AWAITING_HUMAN_SIMULATION or ACQUIRED)"
+            "(expected AWAITING_HUMAN_SIMULATION, SIMULATION_COMPLETED, or ACQUIRED)"
         )
 
     os_family = ledger["template"]["os_family"]
@@ -803,6 +990,221 @@ def abort_session(cfg: Config, *, case_id: str) -> dict[str, Any]:
     }
 
 
+def build_case_unattended(
+    cfg: Config,
+    *,
+    case_id: str,
+    template_id: str,
+    mode: str = "hybrid",
+    title: str | None = None,
+    track: str = "enterprise-ir",
+    difficulty: str = "intermediate",
+    snapshot: str | None = None,
+    work_vm_name: str | None = None,
+    golden_vm_name: str | None = None,
+    splunk_index: str | None = None,
+    public_cves: tuple[str, ...] = (),
+    noise_spec_path: str | None = None,
+    noise_profile: str | None = None,
+    noise_seed: int = 2026,
+    noise_rounds: int = 1,
+    skip_noise: bool = False,
+    stage2_plan_path: str | None = None,
+    stage2_adapter: str | None = None,
+    atomic_spec: str | None = None,
+    caldera_url: str = "http://127.0.0.1:8888",
+    caldera_adversary_id: str | None = None,
+    caldera_api_key: str | None = None,
+    caldera_group: str = "red",
+    caldera_planner: str = "atomic",
+    caldera_source: str | None = None,
+    caldera_timeout: int = 300,
+    hook_script: str | None = None,
+    hook_target: str = "guest",
+    hook_args: tuple[str, ...] = (),
+    hook_timeout: int = 300,
+    settle_seconds: int = 5,
+    triage_method: str | None = None,
+    kape_target: str = "!SANS_Triage",
+    extra_paths: tuple[str, ...] = (),
+    capture_memory: bool = False,
+    verify_vol3: bool = False,
+    pcap: str | None = None,
+    disk_image: str | None = None,
+    ingest_splunk: bool = False,
+    export_splunk: bool = False,
+    archive: bool = False,
+    clean_hot: bool = False,
+    cold: bool = False,
+    write_manifest: bool = False,
+    manifest_dir: str | None = None,
+    status: str = "draft",
+    snapshot_name: str = "post-incident",
+    destroy_work_vm: bool = False,
+    user: str = "dfiradmin",
+    password: str | None = None,
+    gui: bool = False,
+    boot_timeout: int = 420,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Single-command unattended 6-stage build: Stage 0 -> 1 (Noise) -> 2 (Adapter) -> 3-5 (Acquire/Ingest/Archive)."""
+    template = _resolve_template(cfg, template_id)
+    os_family = str(template["os_family"]).lower()
+
+    # Validate Stage 2 plan BEFORE booting any VM (fail fast!).
+    validated_s2 = _resolve_stage2_plan_from_args(
+        cfg,
+        os_family=os_family,
+        stage2_plan_path=stage2_plan_path,
+        stage2_adapter=stage2_adapter,
+        atomic_spec=atomic_spec,
+        caldera_url=caldera_url,
+        caldera_adversary_id=caldera_adversary_id,
+        caldera_group=caldera_group,
+        caldera_planner=caldera_planner,
+        caldera_source=caldera_source,
+        caldera_timeout=caldera_timeout,
+        hook_script=hook_script,
+        hook_target=hook_target,
+        hook_args=hook_args,
+        hook_timeout=hook_timeout,
+        case_id=case_id,
+    )
+    merged_cves = tuple(dict.fromkeys([*public_cves, *(validated_s2.get("public_cves") or [])]))
+
+    if dry_run:
+        init_preview = init_session(
+            cfg,
+            case_id=case_id,
+            template_id=template_id,
+            mode=mode,
+            title=title,
+            track=track,
+            difficulty=difficulty,
+            snapshot=snapshot,
+            work_vm_name=work_vm_name,
+            golden_vm_name=golden_vm_name,
+            splunk_index=splunk_index,
+            public_cves=merged_cves,
+            noise_spec_path=noise_spec_path,
+            noise_profile=noise_profile,
+            noise_seed=noise_seed,
+            noise_rounds=noise_rounds,
+            skip_noise=skip_noise,
+            user=user,
+            password=password,
+            gui=gui,
+            boot_timeout=boot_timeout,
+            dry_run=True,
+        )
+        s2_preview = s2.execute_stage2_plan(cfg, validated_s2, case_id=case_id, dry_run=True)
+        return {
+            "dry_run": True,
+            "architecture": AUTOMATED_ARCHITECTURE_TAG,
+            "case_id": case_id,
+            "mode": mode,
+            "stage0_1_init": init_preview,
+            "stage2_execution": s2_preview,
+            "planned_transitions": [
+                "INIT",
+                "PROVISIONED",
+                "BASELINE_READY" if not skip_noise else "PROVISIONED(skip_noise)",
+                "AWAITING_HUMAN_SIMULATION",
+                "STAGE2_RUNNING",
+                "SIMULATION_COMPLETED",
+                "PUBLISHED" if write_manifest else "ACQUIRED",
+            ],
+            "will_destroy_work_vm": bool(destroy_work_vm),
+        }
+
+    init_res = init_session(
+        cfg,
+        case_id=case_id,
+        template_id=template_id,
+        mode=mode,
+        title=title,
+        track=track,
+        difficulty=difficulty,
+        snapshot=snapshot,
+        work_vm_name=work_vm_name,
+        golden_vm_name=golden_vm_name,
+        splunk_index=splunk_index,
+        public_cves=merged_cves,
+        noise_spec_path=noise_spec_path,
+        noise_profile=noise_profile,
+        noise_seed=noise_seed,
+        noise_rounds=noise_rounds,
+        skip_noise=skip_noise,
+        user=user,
+        password=password,
+        gui=gui,
+        boot_timeout=boot_timeout,
+        dry_run=False,
+    )
+
+    s2_res = run_stage2_session(
+        cfg,
+        case_id=case_id,
+        stage2_plan_path=stage2_plan_path,
+        stage2_adapter=stage2_adapter,
+        atomic_spec=atomic_spec,
+        caldera_url=caldera_url,
+        caldera_adversary_id=caldera_adversary_id,
+        caldera_api_key=caldera_api_key,
+        caldera_group=caldera_group,
+        caldera_planner=caldera_planner,
+        caldera_source=caldera_source,
+        caldera_timeout=caldera_timeout,
+        hook_script=hook_script,
+        hook_target=hook_target,
+        hook_args=hook_args,
+        hook_timeout=hook_timeout,
+        user=user,
+        password=password,
+        dry_run=False,
+    )
+
+    if settle_seconds > 0:
+        time.sleep(settle_seconds)
+
+    fin_res = finalize_session(
+        cfg,
+        case_id=case_id,
+        user=user,
+        password=password,
+        triage_method=triage_method,
+        kape_target=kape_target,
+        extra_paths=extra_paths,
+        capture_memory=capture_memory,
+        verify_vol3=verify_vol3,
+        pcap=pcap,
+        disk_image=disk_image,
+        ingest_splunk=ingest_splunk,
+        export_splunk=export_splunk,
+        archive=archive,
+        clean_hot=clean_hot,
+        cold=cold,
+        write_manifest=write_manifest,
+        manifest_dir=manifest_dir,
+        status=status,
+        snapshot_name=snapshot_name,
+        destroy_work_vm=destroy_work_vm,
+        dry_run=False,
+    )
+
+    return {
+        "dry_run": False,
+        "architecture": AUTOMATED_ARCHITECTURE_TAG,
+        "case_id": case_id,
+        "state": fin_res["state"],
+        "init_result": init_res,
+        "stage2_result": s2_res["stage2_result"],
+        "finalize_result": fin_res,
+        "provenance_path": fin_res["provenance_path"],
+        "work_vm_destroyed": fin_res["work_vm_destroyed"],
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
@@ -865,6 +1267,71 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ab = sub.add_parser("abort", help="Destroy temporary Hot working clone and staging files for a case")
     p_ab.add_argument("--case", required=True, help="Case ID")
+
+    def _add_stage2_flags(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--stage2-plan", help="Path to YAML/JSON Stage 2 emulation plan (schemas/stage2_plan.schema.yaml)")
+        sp.add_argument("--stage2-adapter", choices=s2.STAGE2_ADAPTERS, help="Inline Stage 2 adapter (atomic|caldera|hook)")
+        sp.add_argument("--atomic-spec", help="Compact Atomic tests (e.g. T1082:1,T1016:1)")
+        sp.add_argument("--caldera-url", default="http://127.0.0.1:8888")
+        sp.add_argument("--caldera-adversary-id", help="MITRE Caldera adversary UUID")
+        sp.add_argument("--caldera-api-key", help="MITRE Caldera API key (or set CALDERA_API_KEY)")
+        sp.add_argument("--caldera-group", default="red")
+        sp.add_argument("--caldera-planner", default="atomic")
+        sp.add_argument("--caldera-source")
+        sp.add_argument("--caldera-timeout", type=int, default=300)
+        sp.add_argument("--hook-script", help="Local scenario script path for --stage2-adapter hook")
+        sp.add_argument("--hook-target", choices=("guest", "host"), default="guest")
+        sp.add_argument("--hook-arg", action="append", default=[], dest="hook_args")
+        sp.add_argument("--hook-timeout", type=int, default=300)
+
+    p_s2 = sub.add_parser("run-stage2", help="Run automated Stage 2 adapter (atomic|caldera|hook) on an initialized session")
+    p_s2.add_argument("--case", required=True, help="Case ID")
+    p_s2.add_argument("--user", help="Override guest username")
+    p_s2.add_argument("--password", help="Guest password (or set DFIR_GUEST_PASSWORD)")
+    _add_stage2_flags(p_s2)
+    p_s2.add_argument("--dry-run", action="store_true")
+
+    p_bld = sub.add_parser("build", help="Unattended single-command 6-stage build (init -> Stage 2 adapter -> finalize)")
+    p_bld.add_argument("--case", required=True, help="Case ID (e.g. IR-02)")
+    p_bld.add_argument("--template", required=True, help="Base VM template ID from config/images_catalog.yaml")
+    p_bld.add_argument("--mode", choices=cap.VALID_MODES, default="hybrid")
+    p_bld.add_argument("--title", help="Case title")
+    p_bld.add_argument("--track", choices=cap.VALID_TRACKS, default="enterprise-ir")
+    p_bld.add_argument("--difficulty", choices=cap.VALID_DIFFICULTIES, default="intermediate")
+    p_bld.add_argument("--snapshot", help="Override template base snapshot")
+    p_bld.add_argument("--work-vm-name")
+    p_bld.add_argument("--golden-vm-name")
+    p_bld.add_argument("--splunk-index")
+    p_bld.add_argument("--public-cve", action="append", default=[], dest="public_cves")
+    p_bld.add_argument("--noise-spec")
+    p_bld.add_argument("--noise-profile", choices=ng.BUILTIN_PROFILES)
+    p_bld.add_argument("--noise-seed", type=int, default=2026)
+    p_bld.add_argument("--noise-rounds", type=int, default=1)
+    p_bld.add_argument("--skip-noise", action="store_true")
+    _add_stage2_flags(p_bld)
+    p_bld.add_argument("--settle-seconds", type=int, default=5, help="Wait seconds after Stage 2 for OS log flush")
+    p_bld.add_argument("--triage-method", choices=cap.VALID_TRIAGE_METHODS)
+    p_bld.add_argument("--kape-target", default="!SANS_Triage")
+    p_bld.add_argument("--extra-path", action="append", default=[], dest="extra_paths")
+    p_bld.add_argument("--capture-memory", action="store_true")
+    p_bld.add_argument("--verify-vol3", action="store_true")
+    p_bld.add_argument("--pcap")
+    p_bld.add_argument("--disk-image")
+    p_bld.add_argument("--ingest-splunk", action="store_true")
+    p_bld.add_argument("--export-splunk", action="store_true")
+    p_bld.add_argument("--archive", action="store_true")
+    p_bld.add_argument("--clean-hot", action="store_true")
+    p_bld.add_argument("--cold", action="store_true")
+    p_bld.add_argument("--write-manifest", action="store_true")
+    p_bld.add_argument("--manifest-dir")
+    p_bld.add_argument("--status", choices=cap.VALID_STATUSES, default="draft")
+    p_bld.add_argument("--snapshot-name", default="post-incident")
+    p_bld.add_argument("--destroy-work-vm", action="store_true")
+    p_bld.add_argument("--user", default="dfiradmin")
+    p_bld.add_argument("--password")
+    p_bld.add_argument("--gui", action="store_true")
+    p_bld.add_argument("--boot-timeout", type=int, default=420)
+    p_bld.add_argument("--dry-run", action="store_true")
     return p
 
 
@@ -929,6 +1396,85 @@ def main(argv: list[str] | None = None) -> int:
             status=args.status,
             snapshot_name=args.snapshot_name,
             destroy_work_vm=args.destroy_work_vm,
+            dry_run=args.dry_run,
+        )
+    elif args.command == "run-stage2":
+        res = run_stage2_session(
+            cfg,
+            case_id=args.case,
+            stage2_plan_path=args.stage2_plan,
+            stage2_adapter=args.stage2_adapter,
+            atomic_spec=args.atomic_spec,
+            caldera_url=args.caldera_url,
+            caldera_adversary_id=args.caldera_adversary_id,
+            caldera_api_key=args.caldera_api_key,
+            caldera_group=args.caldera_group,
+            caldera_planner=args.caldera_planner,
+            caldera_source=args.caldera_source,
+            caldera_timeout=args.caldera_timeout,
+            hook_script=args.hook_script,
+            hook_target=args.hook_target,
+            hook_args=tuple(args.hook_args),
+            hook_timeout=args.hook_timeout,
+            user=args.user,
+            password=args.password,
+            dry_run=args.dry_run,
+        )
+    elif args.command == "build":
+        res = build_case_unattended(
+            cfg,
+            case_id=args.case,
+            template_id=args.template,
+            mode=args.mode,
+            title=args.title,
+            track=args.track,
+            difficulty=args.difficulty,
+            snapshot=args.snapshot,
+            work_vm_name=args.work_vm_name,
+            golden_vm_name=args.golden_vm_name,
+            splunk_index=args.splunk_index,
+            public_cves=tuple(args.public_cves),
+            noise_spec_path=args.noise_spec,
+            noise_profile=args.noise_profile,
+            noise_seed=args.noise_seed,
+            noise_rounds=args.noise_rounds,
+            skip_noise=args.skip_noise,
+            stage2_plan_path=args.stage2_plan,
+            stage2_adapter=args.stage2_adapter,
+            atomic_spec=args.atomic_spec,
+            caldera_url=args.caldera_url,
+            caldera_adversary_id=args.caldera_adversary_id,
+            caldera_api_key=args.caldera_api_key,
+            caldera_group=args.caldera_group,
+            caldera_planner=args.caldera_planner,
+            caldera_source=args.caldera_source,
+            caldera_timeout=args.caldera_timeout,
+            hook_script=args.hook_script,
+            hook_target=args.hook_target,
+            hook_args=tuple(args.hook_args),
+            hook_timeout=args.hook_timeout,
+            settle_seconds=args.settle_seconds,
+            triage_method=args.triage_method,
+            kape_target=args.kape_target,
+            extra_paths=tuple(args.extra_paths),
+            capture_memory=args.capture_memory,
+            verify_vol3=args.verify_vol3,
+            pcap=args.pcap,
+            disk_image=args.disk_image,
+            ingest_splunk=args.ingest_splunk,
+            export_splunk=args.export_splunk,
+            archive=args.archive,
+            clean_hot=args.clean_hot,
+            cold=args.cold,
+            write_manifest=args.write_manifest,
+            manifest_dir=args.manifest_dir,
+            status=args.status,
+            snapshot_name=args.snapshot_name,
+            destroy_work_vm=args.destroy_work_vm,
+            user=args.user,
+            password=args.password,
+            gui=args.gui,
+            boot_timeout=args.boot_timeout,
             dry_run=args.dry_run,
         )
     else:

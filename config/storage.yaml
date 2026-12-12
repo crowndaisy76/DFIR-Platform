@@ -132,3 +132,8 @@ tooling:
     wsl_exe: 'C:\Windows\System32\wsl.exe'
     distro: "Ubuntu"
     docker_bin: "/usr/bin/docker"
+  purple_team:
+    purple_team_dir: 'D:\DFIR-Platform\purple-team'
+    atomic_red_team_zip: 'D:\DFIR-Platform\purple-team\atomic-red-team.zip'
+    invoke_atomic_zip: 'D:\DFIR-Platform\purple-team\invoke-atomicredteam.zip'
+    powershell_yaml_zip: 'D:\DFIR-Platform\purple-team\powershell-yaml.zip'

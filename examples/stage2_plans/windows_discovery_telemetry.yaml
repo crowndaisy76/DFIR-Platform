@@ -1,0 +1,20 @@
+plan_id: win-discovery-telemetry-baseline
+description: >-
+  Read-only official Red Canary Atomic Red Team host and network discovery telemetry
+  verification plan for validating unattended Stage 2 execution, Sysmon/EVTX collection,
+  and Atomic execution log correlation inside an isolated Windows Server 2022 VM.
+adapter: atomic
+os_family: windows
+atomic_tests:
+  - technique_id: T1082
+    test_number: 1
+    label: "System Information Discovery (official Atomic T1082 #1)"
+    delay_seconds: 2
+    timeout_seconds: 120
+    cleanup: false
+  - technique_id: T1016
+    test_number: 1
+    label: "System Network Configuration Discovery (official Atomic T1016 #1)"
+    delay_seconds: 2
+    timeout_seconds: 120
+    cleanup: false
