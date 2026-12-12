@@ -76,7 +76,7 @@
 
 ## Step 3. Step 2의 3가지 의문을 디스크(`.E01`)와 KAPE 아티팩트로 실물 입증 (12분, `Q3`, `Q4`)
 
-- **도구**: `FTK Imager`, `HxD`, `RegistryExplorer`, `LinkParser`, `PECmd`
+- **도구**: `FTK Imager`, `HxD`, `RegistryExplorer`, `LECmd`, `PECmd`
 1. **[의문 1 검증 — `.zip` vs `.jpg` 모순] FTK Imager (`C:\Program Files\AccessData\FTK Imager\FTK Imager.exe`)**:
    - `File` → `Add Evidence Item` → `Image File` → `D:\DFIR-Platform\evidence-vault\IR-00\IR00_finance_vol.E01` 열기.
    - `Partition 1` → `FINANCE_VOL [NTFS]` → `[root]` → `Temp` 폴더에서 빨간 X(삭제 표시) `thumb_cache_04.jpg`를 우클릭 → `Export Files`로 `C:\dfir-hot\active-analysis\IR-00\recovered`에 복원합니다.
@@ -95,16 +95,17 @@
    ```powershell
    Expand-Archive "D:\DFIR-Platform\evidence-vault\IR-00\IR00_kape_triage.zip" -DestinationPath "C:\dfir-hot\active-analysis\IR-00\kape" -Force
    ```
-4. **[의문 2 검증 — `HKU\.DEFAULT` 실물 확인] RegistryExplorer (`D:\Tools\RegistryExplorer\RegistryExplorer.exe`)**:
+4. **[의문 2 검증 — `HKU\.DEFAULT` 실물 확인] RegistryExplorer (`D:\Tools\ZimmermanTools\net\RegistryExplorer\RegistryExplorer.exe`)**:
    - Step 2 `EventCode=13`의 `TargetObject`가 `HKU\.DEFAULT`였으므로, `File` → `Load hive` → `C:\dfir-hot\active-analysis\IR-00\kape\C\Windows\System32\config\DEFAULT`를 엽니다.
    - `Software\Microsoft\Windows\CurrentVersion\Run`에서 악성 자동 실행 값 이름을 확인해 **`체크포인트` → `Q4`**에 제출합니다.
-5. **[의문 3 검증 — `Downloads\.vbs` 생존 여부 확인 중 `.lnk` 발견] `LinkParser` & `PECmd`**:
-   - Step 2에서 `wscript.exe`가 실행한 `Q4_Invoice_Review_2026.vbs`가 실제로 남아 있는지 먼저 `Downloads` 폴더를 조회하고, 함께 `CMD.EXE` 프리페치를 확인합니다:
+5. **[의문 3 검증 — `Downloads\.vbs` 생존 여부 확인 중 `.lnk` 발견] `LECmd` & `PECmd`**:
+   - Step 2에서 `wscript.exe`가 실행한 `Q4_Invoice_Review_2026.vbs`가 실제로 남아 있는지 `Downloads` 폴더를 조회하면 `.vbs`는 삭제되고 **`Q4_Invoice_Review_2026.lnk`**만 남아 있습니다. `LECmd.exe`로 `.lnk` 내부의 타깃(`wscript.exe`)과 인자(`//B ...Q4_Invoice_Review_2026.vbs`)를 즉시 파싱하고, `PECmd.exe`로 프리페치 실행 기록을 교차 검증합니다:
      ```powershell
      Get-ChildItem "C:\dfir-hot\active-analysis\IR-00\kape\C\Users\dfiradmin\Downloads"
-     & "D:\Tools\PECmd\PECmd.exe" -f "C:\dfir-hot\active-analysis\IR-00\kape\C\Windows\prefetch\CMD.EXE-0BD30981.pf"
+     & "D:\Tools\ZimmermanTools\net\LECmd.exe" -f "C:\dfir-hot\active-analysis\IR-00\kape\C\Users\dfiradmin\Downloads\Q4_Invoice_Review_2026.lnk"
+     & "D:\Tools\ZimmermanTools\net\PECmd.exe" -f "C:\dfir-hot\active-analysis\IR-00\kape\C\Windows\prefetch\CMD.EXE-0BD30981.pf"
      ```
-   - `.vbs`는 삭제되어 없고 대신 **`Q4_Invoice_Review_2026.lnk`** 1개만 남아 있는 것을 확인한 뒤, **`LinkParser` (`D:\Tools\LinkParser\LinkParser.exe`)** → `File → Open`으로 해당 `.lnk`를 열어 타깃(`wscript.exe`)과 인자(`//B ...Q4_Invoice_Review_2026.vbs`)를 확인합니다. 사용자가 더블클릭한 문서 위장 파일이 `.lnk`였고, 실행 후 공격자가 `.vbs`만 지웠다는 초기 침투 고리가 완성됩니다.
+   - 사용자가 더블클릭한 문서 위장 파일이 `.lnk`였고, 실행 후 공격자가 `.vbs`만 지웠다는 초기 침투 고리가 완성됩니다.
 
 ---
 

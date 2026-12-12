@@ -170,7 +170,7 @@
         },
         {
           "label": "교차 검증 원칙",
-          "detail": "실전 침해사고에서는 특정 아티팩트 1개가 비어 있거나 삭제되는 일이 흔합니다. Sysmon EventCode=1(프로세스 생성), LNK(LinkParser), Prefetch(PECmd)를 함께 대조해 사실을 확정합니다."
+          "detail": "실전 침해사고에서는 특정 아티팩트 1개가 비어 있거나 삭제되는 일이 흔합니다. Sysmon EventCode=1(프로세스 생성), LNK(LECmd), Prefetch(PECmd)를 함께 대조해 사실을 확정합니다."
         }
       ],
       "common_pitfall": "Prefetch 폴더에 특정 실행 파일의 .pf가 없다고 해서 그 프로그램이 실행되지 않았다고 결론 내리면 안 됩니다. Sysmon 로그, LNK, Security 4688, 레지스트리 등 다른 증거를 반드시 교차 확인하세요.",

@@ -1,7 +1,7 @@
 {
   "case_id": "IR-00",
   "title": "0단계 전 과정 따라하기 가이드 — 근거를 타고 추적하는 실전 침해사고 분석",
-  "subtitle": "사건 티켓의 단서(게이트웨이 이상 업로드 · 다운로드 폴더 실행 신고)에서 출발해 Splunk 프로세스 트리 역추적 -> .E01 삭제 파일 복원 · HxD -> KAPE 하이브 · Downloads 탐색(.lnk 발견) -> Volatility 3 메모리 -> Wireshark 패킷 카빙 -> 라이브 VM -> 신규 탐지 룰 -> PICERL 보고서까지 인과관계를 따라가며 완주합니다.",
+  "subtitle": "사건 티켓의 단서(게이트웨이 이상 업로드 · 다운로드 폴더 실행 신고)에서 출발해 Splunk 프로세스 트리 역추적 -> .E01 삭제 파일 복원 · HxD -> KAPE 하이브 · Downloads 탐색(LECmd로 .lnk 분석) -> Volatility 3 메모리 -> Wireshark 패킷 카빙 -> 라이브 VM -> 신규 탐지 룰 -> PICERL 보고서까지 인과관계를 따라가며 완주합니다.",
   "estimated_minutes": 50,
   "working_dir_hint": "C:\\dfir-hot\\active-analysis\\IR-00",
   "evidence_vault_path": "D:\\DFIR-Platform\\evidence-vault\\IR-00",
@@ -138,13 +138,13 @@
       "phase_label": "오프라인 증거 교차 검증 (.E01 · HxD · KAPE)",
       "title": "Step 2에서 도출한 3가지 의문을 디스크(.E01)와 KAPE 아티팩트로 실물 입증",
       "duration_minutes": 12,
-      "goal": "Step 2 로그에서 생긴 3가지 의문((1) .zip -> .jpg 위장·삭제 여부, (2) HKU\\.DEFAULT 지속성 실존 여부, (3) Downloads 폴더의 초기 실행 파일 정체)을 FTK Imager·HxD·RegistryExplorer·LinkParser·PECmd로 직접 입증합니다.",
+      "goal": "Step 2 로그에서 생긴 3가지 의문((1) .zip -> .jpg 위장·삭제 여부, (2) HKU\\.DEFAULT 지속성 실존 여부, (3) Downloads 폴더의 초기 실행 파일 정체)을 FTK Imager·HxD·RegistryExplorer·LECmd·PECmd로 직접 입증합니다.",
       "tools": [
         { "name": "FTK Imager", "path": "C:\\Program Files\\AccessData\\FTK Imager\\FTK Imager.exe" },
         { "name": "HxD", "path": "C:\\Program Files\\HxD\\HxD.exe" },
-        { "name": "RegistryExplorer", "path": "D:\\Tools\\RegistryExplorer\\RegistryExplorer.exe" },
-        { "name": "LinkParser", "path": "D:\\Tools\\LinkParser\\LinkParser.exe" },
-        { "name": "PECmd", "path": "D:\\Tools\\PECmd\\PECmd.exe" }
+        { "name": "RegistryExplorer", "path": "D:\\Tools\\ZimmermanTools\\net\\RegistryExplorer\\RegistryExplorer.exe" },
+        { "name": "LECmd (LNK 파서)", "path": "D:\\Tools\\ZimmermanTools\\net\\LECmd.exe" },
+        { "name": "PECmd (Prefetch 파서)", "path": "D:\\Tools\\ZimmermanTools\\net\\PECmd.exe" }
       ],
       "actions": [
         {
@@ -166,21 +166,21 @@
         },
         {
           "heading": "4) [의문 2 검증] Step 2 EventCode=13이 가리킨 DEFAULT 하이브를 RegistryExplorer로 확인합니다 (Q4)",
-          "body": "Step 2에서 TargetObject가 HKU\\.DEFAULT\\...\\Run이었으므로, D:\\Tools\\RegistryExplorer\\RegistryExplorer.exe -> File -> Load hive -> C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Windows\\System32\\config\\DEFAULT를 엽니다. Software -> Microsoft -> Windows -> CurrentVersion -> Run 키에서 등록된 자동 실행 값 이름과 데이터를 확인하세요."
+          "body": "Step 2에서 TargetObject가 HKU\\.DEFAULT\\...\\Run이었으므로, RegistryExplorer(시작 메뉴 검색 또는 D:\\Tools\\ZimmermanTools\\net\\RegistryExplorer\\RegistryExplorer.exe) -> File -> Load hive -> C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Windows\\System32\\config\\DEFAULT를 엽니다. Software -> Microsoft -> Windows -> CurrentVersion -> Run 키에서 등록된 자동 실행 값 이름과 데이터를 확인하세요."
         },
         {
-          "heading": "5) [의문 3 검증] Downloads 폴더에서 .vbs 생존 여부를 확인하다가 .lnk를 발견 -> LinkParser · PECmd로 교차 검증합니다",
-          "body": "Step 2에서 wscript.exe가 C:\\Users\\dfiradmin\\Downloads\\Q4_Invoice_Review_2026.vbs를 실행했습니다. 그 .vbs 파일이 단말에 남아 있는지 아래 첫 번째 명령으로 KAPE의 Downloads 폴더를 먼저 확인해 보세요. .vbs는 삭제되어 없고 대신 Q4_Invoice_Review_2026.lnk 바로가기 파일 1개만 남아 있습니다! '왜 .vbs 대신 .lnk가 있지?'라는 의문을 풀기 위해 D:\\Tools\\LinkParser\\LinkParser.exe(File -> Open)로 그 .lnk를 열어보면, 타깃이 wscript.exe이고 인자가 //B ...Q4_Invoice_Review_2026.vbs로 연결되어 있음이 드러납니다. 즉 사용자가 더블클릭한 문서 위장 파일의 정체가 .lnk였고, 실행 후 .vbs만 삭제된 것입니다. 함께 PECmd로 CMD 프리페치 기록도 확인하세요.",
-          "command": "Get-ChildItem \"C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Users\\dfiradmin\\Downloads\"\n& \"D:\\Tools\\PECmd\\PECmd.exe\" -f \"C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Windows\\prefetch\\CMD.EXE-0BD30981.pf\"",
+          "heading": "5) [의문 3 검증] Downloads 폴더에서 .vbs 생존 여부를 확인하다가 .lnk를 발견 -> LECmd · PECmd로 교차 검증합니다",
+          "body": "Step 2에서 wscript.exe가 C:\\Users\\dfiradmin\\Downloads\\Q4_Invoice_Review_2026.vbs를 실행했습니다. 그 .vbs 파일이 단말에 남아 있는지 먼저 KAPE의 Downloads 폴더를 조회해 보면 .vbs는 삭제되어 없고 대신 Q4_Invoice_Review_2026.lnk 바로가기 파일 1개만 남아 있습니다! '왜 .vbs 대신 .lnk가 있지?'라는 의문을 풀기 위해 Eric Zimmerman의 LECmd.exe로 .lnk를 파싱하면 Local path가 C:\\Windows\\System32\\wscript.exe이고 Arguments가 //B \"C:\\Users\\dfiradmin\\Downloads\\Q4_Invoice_Review_2026.vbs\"로 연결되어 있음이 즉시 출력됩니다. 즉 사용자가 더블클릭한 문서 위장 파일의 정체가 .lnk였고, 실행 후 .vbs만 삭제된 것입니다. 함께 PECmd로 CMD 프리페치 기록도 확인하세요.",
+          "command": "Get-ChildItem \"C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Users\\dfiradmin\\Downloads\"\n& \"D:\\Tools\\ZimmermanTools\\net\\LECmd.exe\" -f \"C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Users\\dfiradmin\\Downloads\\Q4_Invoice_Review_2026.lnk\"\n& \"D:\\Tools\\ZimmermanTools\\net\\PECmd.exe\" -f \"C:\\dfir-hot\\active-analysis\\IR-00\\kape\\C\\Windows\\prefetch\\CMD.EXE-0BD30981.pf\"",
           "command_lang": "PowerShell",
-          "tip": "짧게 실행되고 바로 종료된 wscript.exe·tar.exe·curl.exe는 Windows Prefetch 플러시 지연으로 인해 .pf 파일이 생성되지 않았을 수 있습니다. 단일 아티팩트가 비어 있더라도 Sysmon·LNK·레지스트리·디스크 증거를 교차 검증해 사실을 확정합니다."
+          "tip": "짧게 실행되고 바로 종료된 wscript.exe·tar.exe·curl.exe는 Windows Prefetch 플러시 지연으로 인해 .pf 파일이 생성되지 않았을 수 있습니다. 단일 아티팩트가 비어 있더라도 Sysmon·LECmd(.lnk)·레지스트리·디스크 증거를 교차 검증해 사실을 확정합니다."
         }
       ],
       "what_to_observe": [
         "복원한 삭제 파일명과 실제 포맷(매직 바이트 50 4B 03 04 = ZIP)을 체크포인트 Q3에 제출하세요.",
         "압축 해제된 파일 3개(Q4_Payroll_Confidential.csv, Vendor_Bank_Accounts.txt, sys_chk.tmp)와 SHA-256이 Step 2의 tar.exe 인자 및 ir00:http payload_sha256과 100% 일치합니다.",
         "RegistryExplorer에서 확인한 DEFAULT 하이브 Run 값 이름을 체크포인트 Q4에 제출하세요.",
-        "Downloads 폴더에서 .vbs가 지워지고 .lnk만 남은 것을 직접 확인한 뒤, LinkParser로 '사용자 클릭(.lnk) -> wscript.exe -> .vbs 삭제'의 초기 침투 고리를 완성했습니다."
+        "Downloads 폴더에서 .vbs가 지워지고 .lnk만 남은 것을 직접 확인한 뒤, LECmd로 '사용자 클릭(.lnk) -> wscript.exe -> .vbs 삭제'의 초기 침투 고리를 완성했습니다."
       ],
       "checkpoint_ids": ["Q3", "Q4"],
       "detection_ids": [],
@@ -350,7 +350,7 @@
       "goal": "Step 1~7에서 근거로 연결한 Root Cause, UTC 타임라인, IOC, 확산 차단(Containment), 원인 제거(Eradication), 복구 및 재발 방지(Recovery & Lessons)를 포털에 저장해 루브릭 충족도 100%를 달성하고, 해금된 '핵심 개념' 탭을 복습한 뒤 C:\\dfir-hot을 정리합니다.",
       "tools": [
         { "name": "포털 'IR 보고서' · '핵심 개념' 탭", "path": "PICERL 보고서 & 사후 개념 복습" },
-        { "name": "PowerShell", "path": "C:\\dfir-hot 정리" }
+        { "name": "PowerShell (작업 폴더 정리)", "path": "C:\\dfir-hot\\active-analysis" }
       ],
       "actions": [
         {

@@ -58,7 +58,7 @@
       "mitre_technique": "T1059.005",
       "evidence_sources": [
         "Splunk:ir00:sysmon(EventCode=1)",
-        "KAPE:LinkParser(Q4_Invoice_Review_2026.lnk)"
+        "KAPE:LECmd(Q4_Invoice_Review_2026.lnk)"
       ],
       "is_critical_milestone": true
     },
@@ -189,7 +189,7 @@
       "match_type": "case_insensitive",
       "recommended_tools": [
         "Splunk",
-        "LinkParser"
+        "LECmd"
       ],
       "socratic_hints": [
         "Splunk SIEM에서 index=case_ir_00 | spath | search EventCode=1 (CommandLine=\"*Downloads*\" OR CommandLine=\"*Q4_Invoice*\") 로 조회해 보세요. (JSON 로그이므로 반드시 | spath를 EventCode 필터 앞에 두어야 합니다.)",

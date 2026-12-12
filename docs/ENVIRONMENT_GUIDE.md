@@ -121,9 +121,11 @@
 
 ## 4. 분석 도구 배치 현황 (`config/storage.yaml`)
 
-- **휴대용 도구 (`D:\Tools\`, `C:\Tools` 제거 완료)**:
+- **휴대용 도구 (`D:\Tools\`, 시작 메뉴 `DFIR Tools` 바로가기 + User `PATH` 등록 완료)**:
+  - Eric Zimmerman `.NET 10` 풀세트 (`D:\Tools\ZimmermanTools\net\`): `LECmd`, `JLECmd`, `PECmd`, `MFTECmd`, `MFTExplorer`, `EvtxECmd (+Maps)`, `RECmd (+Batch)`, `RegistryExplorer`, `TimelineExplorer`, `AmcacheParser`, `AppCompatCacheParser`, `RBCmd`, `SBECmd`, `ShellBagsExplorer`, `JumpListExplorer`, `SQLECmd (+Maps)`, `SrumECmd`, `WxTCmd`, `rla`, `bstrings`, `SDBExplorer`, `EZViewer`, `Hasher`, `VSCMount` 등 29종 (구버전 2013 `LinkParser` 제거)
+  - 위협헌팅 · 디스크 · 악성코드 트리아지: `Hayabusa v4.5.2 (풀 Sigma 룰)`, `Chainsaw v2.18.1 (풀 룰/매핑)`, `The Sleuth Kit v4.15.0 (Windows CLI)`, `YARA v4.6.0`, `Mandiant CAPA v10.0.0`, `Mandiant FLOSS v3.2.0`, `ExifTool v13.68`, `SQLite3 CLI v3.55.0`, `7-Zip CLI (7za/7zr)`
   - 리버싱: **`IDA Pro 9.1`**(`D:\Tools\IDA-Pro-9.1`, `idapro.hexlic` + IDAPython Python 3.10 활성화, 작업 표시줄 고정), `Ghidra 11.4.3 (+ GhidraMCP)`, `DIE`, `JADX (GUI/CLI)`
-  - Windows 포렌식: `KAPE`, `Volatility 3`, `PECmd`, `RegistryExplorer`, `REGA`, `NTFS Log Tracker`, `analyzeMFT`, `LinkParser`, `RawCopy`, `Arsenal Image Mounter`, `DCode`, `SysinternalsSuite`(`Sysmon64`, `procexp64`, `Autoruns64`), `SDelete`, `CyberChef`, `BlueBell Decoder`, `NirSoft` 6종
+  - Windows 포렌식 · 디포전 2급: `KAPE`, `Volatility 3`, `REGA`, `NTFS Log Tracker`, `analyzeMFT`, `RawCopy`, `Arsenal Image Mounter`, `DCode`, `SysinternalsSuite (최신 갱신: Sysmon64/procexp64/Autoruns64/Procmon64/sigcheck64/strings64)`, `SDelete`, `CyberChef`, `BlueBell Decoder`, `NirSoft` 6종
 - **설치형 도구 (`C:\Program Files\`)**: `FTK Imager`, `Autopsy 4.23.1`, `HxD`, `DB Browser for SQLite`, `Wireshark 4.6.10` (`tshark`)
 
 ---

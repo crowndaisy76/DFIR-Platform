@@ -16,9 +16,9 @@ tools_used:
   - Autopsy
   - HxD
   - KAPE
+  - LECmd
   - PECmd
   - RegistryExplorer
-  - LinkParser
   - Volatility 3
   - Wireshark
   - Autoruns64
@@ -63,7 +63,7 @@ evidence_artifacts:
     sha256: de6d1b600d5dfae82ba900e901f0d8f8388705c43fc0164546225dc58c751230
     recommended_tools:
       - RegistryExplorer
-      - LinkParser
+      - LECmd
       - PECmd
     storage:
       warm_path: D:\DFIR-Platform\evidence-vault\IR-00\IR00_kape_triage.zip

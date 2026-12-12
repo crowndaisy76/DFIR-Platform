@@ -35,6 +35,6 @@
 
 1. 수집된 원시 증거물 5종(`D:\DFIR-Platform\evidence-vault\IR-00\`)의 무결성(SHA-256)을 검증합니다.
 2. Splunk(`index=case_ir_00`)에서 기존 기본 룰이 놓친 게이트웨이 이상 업로드를 기점으로 단말 프로세스 트리·레지스트리 변경 흔적을 역추적합니다.
-3. 로그에서 도출한 의심 경로를 `.E01` 디스크 이미지(`FTK Imager`, `HxD`)와 `KAPE` 트리아지(`RegistryExplorer`, `LinkParser`, `PECmd`)에서 실제 파일·하이브로 교차 검증합니다.
+3. 로그에서 도출한 의심 경로를 `.E01` 디스크 이미지(`FTK Imager`, `HxD`)와 `KAPE` 트리아지(`RegistryExplorer`, `LECmd`, `PECmd`)에서 실제 파일·하이브로 교차 검증합니다.
 4. `Volatility 3` 메모리 덤프, `Wireshark` 패킷 캡처, 그리고 라이브 VM(`ir00-wkstn01`)을 순차 대조해 상주 프로세스·실제 유출 범위·전체 타임라인을 확정합니다.
 5. 기존 기본 룰의 사각지대를 메우는 신규 Splunk 탐지 룰(`DET-01`, `DET-02`)을 작성해 오탐 0건으로 채점 통과하고, PICERL 기준 침해사고 보고서를 제출합니다.

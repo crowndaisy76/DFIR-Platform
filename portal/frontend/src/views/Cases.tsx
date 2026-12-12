@@ -615,7 +615,7 @@ function toolsForArtifact(a: Artifact, tools: string[]) {
     splunk_export: /splunk/i,
     disk_image: /ftk|autopsy|hxd/i,
     memory_dump: /volatility/i,
-    kape_triage: /kape|pecmd|registryexplorer/i,
+    kape_triage: /kape|pecmd|lecmd|mftecmd|evtxecmd|registryexplorer|hayabusa|chainsaw/i,
     pcap: /wireshark|tshark/i,
     apk_package: /jadx|adb/i,
     android_image: /autopsy|adb/i,

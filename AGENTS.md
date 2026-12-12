@@ -46,7 +46,10 @@
     - **공식 ISO & 모바일/레거시 자산**: `Win10 22H2`, `WinServer 2022`, `WinServer 2025` Eval ISO + 기존 Win11/Win10-1903/Win7/WinXP/WinServer2003/RH9/Ubuntu/Debian + `android.ova` + Android SDK(`adb`, `emulator`, `android14`/`android6` AVD; 부팅 시 `system.img` 설치 필요)
   - VirtualBox 7.2.12, QEMU
 - **기설치 포렌식·보안 도구 (모두 `config/storage.yaml` 반영 및 실기 검증 완료)**:
-  - **휴대용 도구 (`D:\Tools`)**: `IDA Pro 9.1` (`idapro.hexlic` + IDAPython Python 3.10 활성화, 작업 표시줄 고정), `Ghidra 11.4.3 (+ GhidraMCP)`, `KAPE`, `Volatility 3`, `PECmd`, `RegistryExplorer`, `REGA`, `NTFS Log Tracker`, `analyzeMFT`, `LinkParser`, `RawCopy`, `Arsenal Image Mounter`, `SysinternalsSuite` (`Sysmon64`, `procexp64`, `Autoruns64`), `DCode`, `DIE`, `JADX (GUI/CLI)`, `CyberChef`, `SDelete`, `BlueBell Decoder`, `NirSoft` 6종
+  - **휴대용 도구 (`D:\Tools`, 시작 메뉴 `DFIR Tools` 바로가기 및 User `PATH` 등록 완료)**:
+    - **Eric Zimmerman Tools `.NET 10` 풀세트 (`D:\Tools\ZimmermanTools\net`)**: `LECmd`, `JLECmd`, `PECmd`, `MFTECmd`, `MFTExplorer`, `EvtxECmd (+Maps)`, `RECmd (+Batch)`, `RegistryExplorer`, `TimelineExplorer`, `AmcacheParser`, `AppCompatCacheParser`, `RBCmd`, `SBECmd`, `ShellBagsExplorer`, `JumpListExplorer`, `SQLECmd (+Maps)`, `SrumECmd`, `SumECmd`, `WxTCmd`, `rla`, `bstrings`, `SDBExplorer`, `EZViewer`, `Hasher`, `VSCMount` 등 29종 (구버전 2013 `LinkParser` 제거)
+    - **위협헌팅 · 디스크 · 악성코드 트리아지**: `Hayabusa v4.5.2 (풀 Sigma 룰)`, `Chainsaw v2.18.1 (풀 룰/매핑)`, `The Sleuth Kit v4.15.0 (Windows CLI: mmls/fls/icat/fsstat 등)`, `YARA v4.6.0`, `Mandiant CAPA v10.0.0`, `Mandiant FLOSS v3.2.0`, `ExifTool v13.68`, `SQLite3 CLI v3.55.0`, `7-Zip CLI (7za/7zr)`
+    - **리버싱 · 국내 디포전 2급 · 유틸**: `IDA Pro 9.1` (`idapro.hexlic` + IDAPython Python 3.10 활성화, 작업 표시줄 고정), `Ghidra 11.4.3 (+ GhidraMCP)`, `KAPE`, `Volatility 3`, `REGA`, `NTFS Log Tracker`, `analyzeMFT`, `RawCopy`, `Arsenal Image Mounter`, `SysinternalsSuite (최신 갱신: Sysmon64/procexp64/Autoruns64/Procmon64/sigcheck64/strings64)`, `DCode`, `DIE`, `JADX (GUI/CLI)`, `CyberChef`, `SDelete`, `BlueBell Decoder`, `NirSoft` 6종
   - **설치형 도구 (`C:\Program Files`)**: `FTK Imager`, `Autopsy 4.23.1`, `HxD`, `DB Browser for SQLite`, **`Wireshark 4.6.10` (`tshark`)**, `Burp Suite`
   - **확장 예정**: `pfSense+Suricata`, `Velociraptor` (Phase 3), 필요 시 `Npcap` (Windows 호스트 NIC 직접 캡처 시)
 
