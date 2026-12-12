@@ -54,8 +54,8 @@ def _start_vm(cfg, vmx, *, gui: bool):
     if gui and not is_interactive_desktop():
         raise PlatformError(
             "현재 포털 서버가 백그라운드 비표시 데스크톱에서 실행 중이어서 VMware GUI 창을 자동으로 띄울 수 없습니다. "
-            f"VMware Workstation에서 '{vmx}' 파일을 직접 열어 실행하거나, "
-            "사용자 PowerShell에서 scripts\\start_portal.ps1로 포털을 실행하세요."
+            "Windows 시작 메뉴에서 'DFIR Portal'을 실행해 대화형 포털로 전환하면 '시작 (GUI)' 버튼이 VMware 창을 자동으로 엽니다 "
+            f"(또는 VMware Workstation에서 '{vmx}' 파일을 직접 여세요)."
         )
     vm.vmrun(cfg, "start", vmx, "gui" if gui else "nogui")
 

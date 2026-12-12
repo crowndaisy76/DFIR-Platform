@@ -65,6 +65,20 @@ foreach ($item in $shortcuts) {
     $sc.Save()
     $created++
 }
+
+# Dedicated shortcut for launching the DFIR Portal in the user's interactive Windows desktop
+$portalScript = Join-Path $PSScriptRoot "start_portal.ps1"
+if (Test-Path $portalScript) {
+    $portalLnk = Join-Path $startMenuDir "DFIR Portal.lnk"
+    $psc = $wsh.CreateShortcut($portalLnk)
+    $psc.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $psc.Arguments = "-NoExit -ExecutionPolicy Bypass -File `"$portalScript`" -OpenBrowser"
+    $psc.WorkingDirectory = Split-Path -Parent $PSScriptRoot
+    $psc.Description = "Start DFIR Platform Portal (Interactive Desktop with VMware GUI support)"
+    $psc.Save()
+    $created++
+}
+
 Write-Host "Start Menu shortcuts created: $created (skipped: $skipped) -> $startMenuDir"
 
 # 2. Register verified CLI tool directories in User PATH (deduplicated, safe)
