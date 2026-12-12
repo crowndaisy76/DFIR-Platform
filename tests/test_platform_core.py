@@ -215,6 +215,27 @@ def test_detach_missing_optical_media(tmp_path, declaration, codec, newline):
     assert vmx.stat().st_mtime_ns == modified
 
 
+def test_ensure_guest_clipboard(tmp_path):
+    vmx = tmp_path / "guest.vmx"
+    vmx.write_text(
+        '.encoding = "UTF-8"\nguestOS = "windows9-64"\nisolation.tools.paste.disable = "TRUE"\n',
+        encoding="utf-8",
+    )
+    vm.ensure_guest_clipboard(vmx)
+    settings = vm.vm_settings(vmx)
+    assert settings["vmci0.present"] == "TRUE"
+    assert settings["isolation.tools.copy.disable"] == "FALSE"
+    assert settings["isolation.tools.paste.disable"] == "FALSE"
+    assert settings["isolation.tools.dnd.disable"] == "FALSE"
+    modified = vmx.stat().st_mtime_ns
+    vm.ensure_guest_clipboard(vmx)
+    assert vmx.stat().st_mtime_ns == modified
+
+
+def test_validate_ir01_case_manifest_and_ground_truth():
+    assert storage.validate(Config(), ROOT / "cases/IR-01").startswith("PASS")
+
+
 @pytest.mark.parametrize("family,guestos,offsets,flags,filename", [
     ("windows", "windows7-64", None, ["-W"], "memory.dmp"),
     ("windows", "windows9-64", None, ["-W8"], "memory.dmp"),

@@ -103,7 +103,10 @@ def create_index(name, max_size_mb):
                 allowed = [item.strip() for item in allowed.split(",") if item.strip()]
             # An empty list means unrestricted. Preserve the existing permissions.
             if allowed and "*" not in allowed and name not in allowed:
-                management(s, "POST", HEC_INPUT, data={"indexes": ",".join([*allowed, name])})
+                payload = {"indexes": ",".join([*allowed, name])}
+                if attrs.get("index"):
+                    payload["index"] = attrs["index"]
+                management(s, "POST", HEC_INPUT, data=payload)
     except (SplunkUnavailable, KeyError, IndexError):
         return {"name": name, "created": True, "hec_allowed": False,
                 "warning": "인덱스를 만들었습니다. dfir_hec의 허용 목록을 확인하세요."}

@@ -10,6 +10,10 @@ properties:
   difficulty: {enum: [beginner, intermediate, advanced]}
   status: {enum: [draft, building, ready, archived]}
   created_at: {type: string, format: date}
+  based_on_real_world: {type: boolean}
+  public_cves:
+    type: array
+    items: {type: string, pattern: '^CVE-\d{4}-\d{4,}$'}
   delivery_modes:
     type: object
     required: [offline_evidence, live_vm_instance, live_splunk]

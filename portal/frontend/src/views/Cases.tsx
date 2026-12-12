@@ -61,6 +61,7 @@ function completion(c: CaseSummary) {
   return fraction(done, total)
 }
 const caseHref = (id: string) => "#/cases/" + encodeURIComponent(id)
+const nvdHref = (cve: string) => "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(cve)
 const levelOrder: Record<string, number> = { beginner: 1, intermediate: 2, advanced: 3 }
 const quickFilters = ["전체", "입문용 (초급)", "Live VM 포함", "Splunk SIEM 포함", "MOCKUP"] as const
 type QuickFilter = (typeof quickFilters)[number]
@@ -135,6 +136,21 @@ function ChallengeTable({ cases }: { cases: CaseSummary[] }) {
                       <div className="case-byline">
                         <code>{c.case_id}</code>
                         {c.is_mockup && <Badge tone="warn">MOCKUP</Badge>}
+                        {c.based_on_real_world && <Badge tone="good">실제 PoC 기반</Badge>}
+                        {c.public_cves?.map((cve) => (
+                          <a
+                            key={cve}
+                            className="cve-link-badge"
+                            href={nvdHref(cve)}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            title={cve + " NVD 상세 조회"}
+                          >
+                            {cve}
+                            <ExternalLink size={10} aria-hidden="true" />
+                          </a>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -477,22 +493,31 @@ export function Cases() {
 type WorkspaceTab =
   | "실습 가이드"
   | "핵심 개념"
+  | "핵심 개념 · 출처"
   | "티켓 · 증거물"
   | "체크포인트"
   | "탐지 룰"
   | "IR 보고서"
   | "AI 벤치마크"
 export function Workspace({ id }: { id: string }) {
-  const detail = useResource(useCallback(() => api.case(id), [id]))
+  const [previewProvenance, setPreviewProvenance] = useState(false)
+  const detail = useResource(useCallback(() => api.case(id, previewProvenance), [id, previewProvenance]))
   const c = detail.data
   const index = c?.manifest.live_environment?.splunk?.index
-  const options: readonly WorkspaceTab[] = c?.walkthrough
-    ? c?.concepts
-      ? ["실습 가이드", "티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "핵심 개념", "AI 벤치마크"]
-      : ["실습 가이드", "티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "AI 벤치마크"]
+  const conceptTab: WorkspaceTab | null = c?.provenance
+    ? "핵심 개념 · 출처"
     : c?.concepts
-      ? ["티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "핵심 개념", "AI 벤치마크"]
-      : ["티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "AI 벤치마크"]
+      ? "핵심 개념"
+      : null
+  const options: readonly WorkspaceTab[] = [
+    ...(c?.walkthrough ? (["실습 가이드"] as const) : []),
+    "티켓 · 증거물",
+    "체크포인트",
+    "탐지 룰",
+    "IR 보고서",
+    ...(conceptTab ? [conceptTab] : []),
+    "AI 벤치마크",
+  ]
   const [selection, setSelection] = useState<WorkspaceTab>()
   const [visited, setVisited] = useState<Set<WorkspaceTab>>(new Set())
   const tab = selection && options.includes(selection) ? selection : options[0]
@@ -525,6 +550,20 @@ export function Workspace({ id }: { id: string }) {
               <GrowthBadge difficulty={c.manifest.difficulty} />
               <code className="case-id">{id}</code>
               {c.is_mockup && <Badge tone="warn">MOCKUP</Badge>}
+              {c.manifest.based_on_real_world && <Badge tone="good">실제 PoC 기반</Badge>}
+              {c.manifest.public_cves?.map((cve) => (
+                <a
+                  key={cve}
+                  className="cve-link-badge"
+                  href={nvdHref(cve)}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={cve + " NVD 상세 조회"}
+                >
+                  {cve}
+                  <ExternalLink size={11} aria-hidden="true" />
+                </a>
+              ))}
               <Badge>{difficulty(c.manifest.difficulty)}</Badge>
             </div>
             <h1>{cleanTitle(c.manifest.title)}</h1>
@@ -550,13 +589,18 @@ export function Workspace({ id }: { id: string }) {
                           splunkIndex={index}
                           onJumpTab={jumpToTab}
                         />
-                      ) : name === "핵심 개념" && c.concepts ? (
+                      ) : (name === "핵심 개념" || name === "핵심 개념 · 출처") && (c.concepts || c.provenance) ? (
                         <Concepts
-                          data={c.concepts}
+                          caseId={id}
+                          data={c.concepts ?? null}
+                          provenance={c.provenance ?? null}
                           checkpointsSolved={c.checkpoints.filter((cp) => cp.solved).length}
                           checkpointsTotal={c.checkpoints.length}
                           rulesPassed={c.detection_challenges.filter((r) => r.passed).length}
                           rulesTotal={c.detection_challenges.length}
+                          previewUnlocked={previewProvenance}
+                          onUnlockPreview={() => setPreviewProvenance(true)}
+                          onRelockPreview={() => setPreviewProvenance(false)}
                           onJumpTab={jumpToTab}
                         />
                       ) : name === "티켓 · 증거물" ? (
@@ -651,6 +695,25 @@ function Ticket({ c }: { c: CaseDetail }) {
             {c.ticket_markdown || "등록된 티켓이 없습니다."}
           </Markdown>
         </article>
+        {manifest.public_cves && manifest.public_cves.length > 0 && (
+          <div className="mitre">
+            <strong>공개 참조 CVE</strong>
+            {manifest.public_cves.map((cve) => (
+              <a
+                key={cve}
+                className="cve-link-badge"
+                href={nvdHref(cve)}
+                target="_blank"
+                rel="noreferrer"
+                title={cve + " NVD 원문 조회"}
+              >
+                {cve}
+                <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            ))}
+            <span className="muted">세부 PoC·공개 분석 보고서는 사건 완주 후 해금됩니다.</span>
+          </div>
+        )}
         <div className="mitre">
           <strong>MITRE ATT&amp;CK</strong>
           {[...manifest.mitre_attack.tactics, ...manifest.mitre_attack.techniques].map((t) => (

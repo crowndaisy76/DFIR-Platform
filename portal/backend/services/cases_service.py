@@ -74,6 +74,8 @@ def list_cases():
                                                   (case_id,))}
             checkpoints, rules = truth["checkpoints"], truth.get("detection_rules", [])
             cases.append(dict(**{k: manifest[k] for k in METADATA}, is_mockup=manifest["title"].startswith("[MOCKUP]"),
+                              based_on_real_world=bool(manifest.get("based_on_real_world", False)),
+                              public_cves=list(manifest.get("public_cves", [])),
                               target_oses=sorted({vm["os"] for vm in environment.get("vm_instances", [])}),
                               checkpoints_total=len(checkpoints), checkpoints_solved=sum(c["id"] in solved for c in checkpoints),
                               detection_rules_total=len(rules), detection_rules_passed=sum(r["id"] in passed for r in rules),
@@ -87,7 +89,36 @@ def report_view(row):
     return value
 
 
-def get_case_detail(case_id: str):
+def _build_provenance(case_id: str, manifest: dict, case_dir, *, unlocked: bool, preview: bool):
+    prov_path = case_dir / "provenance.json"
+    if not prov_path.is_file():
+        return None
+    raw = json.loads(checked_path(prov_path).read_text(encoding="utf-8-sig"))
+    counts = dict(
+        cves=len(raw.get("cves", [])),
+        pocs=len(raw.get("poc_sources", [])),
+        reports=len(raw.get("threat_reports", [])),
+    )
+    public_cves = list(raw.get("public_cves") or manifest.get("public_cves") or [])
+    if not unlocked:
+        return dict(
+            case_id=case_id,
+            locked=True,
+            preview=False,
+            public_cves=public_cves,
+            counts=counts,
+        )
+    return {
+        **raw,
+        "case_id": case_id,
+        "locked": False,
+        "preview": preview,
+        "public_cves": public_cves,
+        "counts": counts,
+    }
+
+
+def get_case_detail(case_id: str, preview_provenance: bool = False):
     manifest, truth = load(case_id)
     with db.connection() as conn:
         progress = {row["cp_id"]: row for row in conn.execute("SELECT * FROM checkpoint_progress WHERE case_id=?",
@@ -124,8 +155,20 @@ def get_case_detail(case_id: str):
     concepts_path = case_dir / "concepts.json"
     if concepts_path.is_file():
         concepts = json.loads(checked_path(concepts_path).read_text(encoding="utf-8-sig"))
+    case_solved = (
+        (len(checkpoints) + len(challenges) > 0)
+        and all(cp["solved"] for cp in checkpoints)
+        and all(ch["passed"] for ch in challenges)
+    )
+    provenance = _build_provenance(
+        case_id,
+        manifest,
+        case_dir,
+        unlocked=case_solved or preview_provenance,
+        preview=(not case_solved and preview_provenance),
+    )
     return public(dict(manifest=manifest, is_mockup=manifest["title"].startswith("[MOCKUP]"), ticket_markdown=ticket,
-                       walkthrough=walkthrough, concepts=concepts, checkpoints=checkpoints,
+                       walkthrough=walkthrough, concepts=concepts, provenance=provenance, checkpoints=checkpoints,
                        detection_challenges=challenges,
                        notes=note[0] if note else "",
                        remediation_rubric_sections=[k for k in grading.REPORT_SECTIONS if k in truth["remediation_rubric"]],

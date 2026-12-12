@@ -1,0 +1,157 @@
+{
+  "case_id": "IR-01",
+  "incident_summary": {
+    "root_cause": "DMZ Apache HTTP Server의 경로 정규화 취약점(CVE-2021-42013) 노출과 내부 파일서버 서비스 계정 분리 미흡으로 인한 멀티 호스트 침해 시나리오입니다.",
+    "initial_access_utc": "2026-12-12T04:00:00Z",
+    "patient_zero": "dmz-web01",
+    "impact_scope": {
+      "compromised_hosts": ["dmz-web01", "srv-file01"],
+      "compromised_accounts": ["svc_backup"],
+      "exfiltrated_files": ["<conceptual_placeholder>"]
+    }
+  },
+  "timeline": [
+    {
+      "step": 1,
+      "timestamp_utc": "2026-12-12T04:01:00Z",
+      "host": "dmz-web01",
+      "actor_or_process": "httpd",
+      "command_or_artifact": "<conceptual_placeholder>",
+      "action": "DMZ 웹서버 경로 정규화 결함(CVE-2021-42013) 악용을 통한 초기 침투 및 설정 정보 노출",
+      "mitre_technique": "Initial Access",
+      "evidence_sources": ["Splunk:apache", "PCAP:IR01_dmz_net.pcap"],
+      "is_critical_milestone": true
+    },
+    {
+      "step": 2,
+      "timestamp_utc": "2026-12-12T04:05:00Z",
+      "host": "srv-file01",
+      "actor_or_process": "svc_backup",
+      "command_or_artifact": "<conceptual_placeholder>",
+      "action": "정규 백업 시간 외 내부 파일서버 원격 접근 및 기준선 이탈 활동",
+      "mitre_technique": "Lateral Movement",
+      "evidence_sources": ["Splunk:windows", "LiveVM:ir01-srvfile01"],
+      "is_critical_milestone": true
+    },
+    {
+      "step": 3,
+      "timestamp_utc": "2026-12-12T04:10:00Z",
+      "host": "dmz-web01",
+      "actor_or_process": "httpd",
+      "command_or_artifact": "<conceptual_placeholder>",
+      "action": "DMZ 웹 경로를 경유한 외부 반출 및 로그 공백 발생",
+      "mitre_technique": "Exfiltration",
+      "evidence_sources": ["PCAP:IR01_dmz_net.pcap", "Splunk:apache"],
+      "is_critical_milestone": true
+    }
+  ],
+  "iocs": {
+    "ips": ["<conceptual_placeholder>"],
+    "domains": [],
+    "urls": ["<conceptual_placeholder>"],
+    "file_hashes_sha256": ["<conceptual_placeholder>"],
+    "file_paths": ["<conceptual_placeholder>"],
+    "registry_keys": [],
+    "persistence_mechanisms": ["<conceptual_placeholder>"]
+  },
+  "red_herrings": [
+    {
+      "description": "정기 야간 백업 작업(01:00~01:15 UTC)",
+      "artifact_indicator": "svc_backup 정기 백업",
+      "why_benign": "사전 승인된 관리 호스트와 정기 스케줄 내에서 수행된 정상 운영 작업입니다."
+    },
+    {
+      "description": "외부 자동화 봇의 일반 404 스캔 트래픽",
+      "artifact_indicator": "HTTP 404 노이즈",
+      "why_benign": "인터넷 노출 웹서버에 상시 유입되는 무작위 스캔으로 실제 침투에 성공하지 못했습니다."
+    }
+  ],
+  "mitre_attack": [
+    "Initial Access",
+    "Lateral Movement",
+    "Exfiltration"
+  ],
+  "checkpoints": [
+    {
+      "id": "Q1",
+      "phase": "integrity",
+      "question": "IR01_dmz_web01_triage.tar.gz 파일의 SHA-256 해시를 검증한 뒤 입력하세요.",
+      "accepted_answers": ["<conceptual_placeholder>"],
+      "match_type": "case_insensitive",
+      "recommended_tools": ["PowerShell Get-FileHash"],
+      "socratic_hints": [
+        "D:\\DFIR-Platform\\evidence-vault\\IR-01 폴더의 파일에 대해 Get-FileHash -Algorithm SHA256을 실행하세요."
+      ]
+    },
+    {
+      "id": "Q2",
+      "phase": "triage_siem",
+      "question": "dmz-web01 로그에서 결손이 발생한 시간대를 PCAP과 대조해 초기 침투에 악용된 CVE 번호를 입력하세요.",
+      "accepted_answers": ["<conceptual_placeholder>"],
+      "match_type": "case_insensitive",
+      "recommended_tools": ["Splunk (SPL)", "Wireshark / tshark"],
+      "socratic_hints": [
+        "티켓 상단의 공개 참조 CVE와 dmz-web01의 소프트웨어 버전을 함께 확인하세요."
+      ]
+    },
+    {
+      "id": "Q3",
+      "phase": "memory_network",
+      "question": "내부 파일서버(srv-file01)에 정규 백업 시간 외 접근한 서비스 계정명을 입력하세요.",
+      "accepted_answers": ["<conceptual_placeholder>"],
+      "match_type": "case_insensitive",
+      "recommended_tools": ["Splunk (SPL)", "Hayabusa"],
+      "socratic_hints": [
+        "승인된 01:00~01:15 UTC 정기 백업 시간과 다른 시각에 접속한 계정을 비교하세요."
+      ]
+    },
+    {
+      "id": "Q4",
+      "phase": "scope_remediation",
+      "question": "CVE-2021-42013의 근본적 재발 방지를 위해 업그레이드해야 하는 Apache HTTP Server 최소 패치 버전은 무엇입니까?",
+      "accepted_answers": ["<conceptual_placeholder>"],
+      "match_type": "case_insensitive",
+      "recommended_tools": ["NVD / Apache Advisory"],
+      "socratic_hints": [
+        "공개 참조 CVE의 공식 벤더 권고안에서 패치 버전을 확인하세요."
+      ]
+    }
+  ],
+  "detection_rules": [
+    {
+      "id": "DET-01",
+      "title": "DMZ 웹서버 경로 탐색 이상 요청 탐지 (404 스캐너 배제)",
+      "splunk_index": "case_ir_01",
+      "mitre_technique": "Initial Access",
+      "objective": "정상 헬스체크 및 일반 404 스캔 트래픽을 제외하고 dmz-web01의 비정상 접근 이벤트를 식별하는 SPL 조건을 작성합니다.",
+      "baseline_gap": "기존 기본 룰은 Windows 호스트 프로세스 중심이라 DMZ 웹서버 경로 정규화 우회 시도를 탐지하지 못합니다.",
+      "match_field": "event_uid",
+      "expected_malicious_values": ["<conceptual_placeholder>"],
+      "benign_red_herring_values": ["<conceptual_placeholder>"],
+      "max_false_positives": 0,
+      "min_recall": 1.0,
+      "reference_spl": "<conceptual_placeholder>",
+      "starter_hint": "index=case_ir_01 에서 sourcetype과 status, uri 분포를 먼저 집계해 정상 요청과 분리하세요."
+    },
+    {
+      "id": "DET-02",
+      "title": "서비스 계정 기준선 이탈 원격 접근 탐지",
+      "splunk_index": "case_ir_01",
+      "mitre_technique": "Lateral Movement",
+      "objective": "정규 백업 시간창 및 승인 관리 호스트의 정상 작업을 제외하고 svc_backup의 비정상 내부 접근을 탐지합니다.",
+      "baseline_gap": "단순 계정명 기반 탐지는 매일 수행되는 정상 백업 작업에서 다량의 오탐을 발생시킵니다.",
+      "match_field": "event_uid",
+      "expected_malicious_values": ["<conceptual_placeholder>"],
+      "benign_red_herring_values": ["<conceptual_placeholder>"],
+      "max_false_positives": 0,
+      "min_recall": 1.0,
+      "reference_spl": "<conceptual_placeholder>",
+      "starter_hint": "출발지 호스트와 시간대 조건을 조합해 정상 백업 이벤트를 배제하세요."
+    }
+  ],
+  "remediation_rubric": {
+    "containment_must_include": ["<conceptual_placeholder>"],
+    "eradication_must_include": ["<conceptual_placeholder>"],
+    "recovery_and_lessons": ["<conceptual_placeholder>"]
+  }
+}

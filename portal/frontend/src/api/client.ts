@@ -66,7 +66,8 @@ function collection<T>(value: T[] | Record<string, T[]>, key: string): T[] {
 export const api = {
   health: () => request<T.Health>("/health"),
   cases: async () => (await request<{ cases: T.CaseSummary[] }>("/cases")).cases,
-  case: (id: string) => request<T.CaseDetail>(casePath(id)),
+  case: (id: string, previewProvenance = false) =>
+    request<T.CaseDetail>(casePath(id) + (previewProvenance ? "?preview_provenance=true" : "")),
   hint: (id: string, cp: string) =>
     request<T.Hint>(casePath(id) + "/checkpoints/" + encode(cp) + "/hint", "POST"),
   submit: (id: string, cp: string, answer: string) =>

@@ -104,6 +104,40 @@ def detach_missing_optical_media(vmx):
             Path(temp.name).unlink(missing_ok=True)
 
 
+def ensure_guest_clipboard(vmx):
+    """Ensure VMCI and host-guest copy/paste/drag-and-drop flags are enabled in a cloned VMX."""
+    contents, codec = read_vmx(vmx)
+    settings = {key.lower(): value for key, value in VMX_SETTING.findall(contents)}
+    desired = {
+        "vmci0.present": ("vmci0.present", "TRUE"),
+        "isolation.tools.copy.disable": ("isolation.tools.copy.disable", "FALSE"),
+        "isolation.tools.paste.disable": ("isolation.tools.paste.disable", "FALSE"),
+        "isolation.tools.dnd.disable": ("isolation.tools.dnd.disable", "FALSE"),
+    }
+
+    def replace_flag(match):
+        key = match["key"].lower()
+        if key in desired:
+            return match[0][:match.start("value") - match.start()] + desired[key][1] + '"'
+        return match[0]
+
+    updated = VMX_SETTING.sub(replace_flag, contents)
+    newline = "\r\n" if "\r\n" in contents else "\n"
+    for key, (spelling, value) in desired.items():
+        if key not in settings:
+            if updated and not updated.endswith("\n"):
+                updated += newline
+            updated += f'{spelling} = "{value}"{newline}'
+    if updated != contents:
+        temp = NamedTemporaryFile(dir=vmx.parent, delete=False)
+        try:
+            with temp:
+                temp.write(updated.encode(codec))
+            Path(temp.name).replace(vmx)
+        finally:
+            Path(temp.name).unlink(missing_ok=True)
+
+
 def template(cfg, value, snapshot=None):
     if Path(value).suffix.lower() == ".vmx":
         return vmx_path(cfg, value), snapshot or "clean-base"
@@ -136,6 +170,7 @@ def clone(cfg, source, name, snapshot=None):
         if not target.is_file():
             raise PlatformError(f"VMware did not create {target}")
         detach_missing_optical_media(target)
+        ensure_guest_clipboard(target)
     except Exception:
         # This directory was exclusively created by us. Preserve a partial VM for diagnosis.
         if not any(dest.iterdir()):

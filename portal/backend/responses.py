@@ -99,6 +99,8 @@ class CaseSummary(TypedDict):
     case_id: str
     title: str
     is_mockup: bool
+    based_on_real_world: bool
+    public_cves: list[str]
     track: str
     difficulty: str
     status: str
@@ -209,6 +211,7 @@ class CaseDetail(TypedDict):
     ticket_markdown: str
     walkthrough: Row | None
     concepts: Row | None
+    provenance: Row | None
     checkpoints: list[Checkpoint]
     detection_challenges: list[Challenge]
     remediation_rubric_sections: list[str]

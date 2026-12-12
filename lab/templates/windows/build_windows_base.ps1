@@ -185,6 +185,10 @@ ethernet0.connectionType = "nat"
 ethernet0.virtualDev = "e1000e"
 ethernet0.addressType = "generated"
 floppy0.present = "FALSE"
+vmci0.present = "TRUE"
+isolation.tools.copy.disable = "FALSE"
+isolation.tools.paste.disable = "FALSE"
+isolation.tools.dnd.disable = "FALSE"
 uuid.action = "keep"
 "@
 $plan = [ordered]@{profile=$Profile; name=$Name; iso=$iso; image_index=$index; locale=$locale; disk_gib=$DiskGiB; memory_mib=4096; vcpus=2; network='NAT (VMnet8)'; vmx=$vm; archive=$destination; monitored=[bool]$Monitored}

@@ -1,0 +1,97 @@
+{
+  "case_id": "IR-01",
+  "public_cves": [
+    "CVE-2021-42013"
+  ],
+  "summary": "이 케이스의 초기 침투 구조는 실제 공개된 Apache HTTP Server 경로 정규화 취약점(CVE-2021-42013 / CVE-2021-41773)의 Exploit-DB 공개 기록과 CISA·보안 벤더 권고안을 근거로 구성했으며, 내부 파일서버 연계와 로그 결손 분석은 랩 학습 목적에 맞게 재구성했습니다.",
+  "cves": [
+    {
+      "id": "CVE-2021-42013",
+      "cvss": "9.8",
+      "affected_software": "Apache HTTP Server 2.4.49 / 2.4.50",
+      "fixed_version": "2.4.51+",
+      "cisa_kev": true,
+      "nvd_url": "https://nvd.nist.gov/vuln/detail/CVE-2021-42013",
+      "summary": "Apache HTTP Server 2.4.50에서 CVE-2021-41773 수정이 불완전해 추가 인코딩으로 경로 정규화 검사를 우회할 수 있었던 취약점입니다. 2.4.51 이상 업그레이드와 CGI 비활성화가 근본 대응입니다."
+    },
+    {
+      "id": "CVE-2021-41773",
+      "cvss": "7.5",
+      "affected_software": "Apache HTTP Server 2.4.49",
+      "fixed_version": "2.4.51+",
+      "cisa_kev": true,
+      "nvd_url": "https://nvd.nist.gov/vuln/detail/CVE-2021-41773",
+      "summary": "Apache HTTP Server 2.4.49의 경로 정규화 변경 과정에서 발생한 경로 탐색 취약점으로, 이후 불완전 패치로 인해 CVE-2021-42013으로 이어졌습니다."
+    }
+  ],
+  "poc_sources": [
+    {
+      "source": "Exploit-DB",
+      "ref_id": "EDB-50406",
+      "title": "Apache HTTP Server 2.4.50 - Path Traversal / Remote Code Execution",
+      "url": "https://www.exploit-db.com/exploits/50406",
+      "how_used_in_case": "1막 초기 침투 단계의 경로 정규화 우회 메커니즘과 웹 로그·네트워크 모니터링 탐지 포인트 설계의 근거 자료로 참조했습니다."
+    },
+    {
+      "source": "Exploit-DB",
+      "ref_id": "EDB-50512",
+      "title": "Apache HTTP Server 2.4.50 - Directory Traversal / RCE",
+      "url": "https://www.exploit-db.com/exploits/50512",
+      "how_used_in_case": "취약 버전 식별 및 CGI 활성화 조건에 따른 영향 범위 비교를 개념서에 반영할 때 참조했습니다."
+    },
+    {
+      "source": "Exploit-DB",
+      "ref_id": "EDB-50383",
+      "title": "Apache HTTP Server 2.4.49 - Path Traversal & RCE",
+      "url": "https://www.exploit-db.com/exploits/50383",
+      "how_used_in_case": "CVE-2021-41773에서 CVE-2021-42013으로 이어진 패치 우회 맥락을 설명하기 위한 비교 출처입니다."
+    }
+  ],
+  "threat_reports": [
+    {
+      "publisher": "CISA",
+      "title": "Known Exploited Vulnerabilities (KEV) Catalog — CVE-2021-42013 / CVE-2021-41773",
+      "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+      "published_date": "2021-11-03",
+      "relevant_ttps": "실제 인터넷 노출 웹서버 대상 자동 스캔 및 초기 침투 사례가 확인되어 긴급 패치 대상으로 지정됨."
+    },
+    {
+      "publisher": "Apache HTTP Server Project",
+      "title": "Apache HTTP Server 2.4 Vulnerabilities Advisory",
+      "url": "https://httpd.apache.org/security/vulnerabilities_24.html",
+      "published_date": "2021-10-07",
+      "relevant_ttps": "영향 버전(2.4.49, 2.4.50), 필수 패치 버전(2.4.51+), 디렉터리 접근 제어 설정 권고 공식 근거."
+    },
+    {
+      "publisher": "Qualys",
+      "title": "Apache HTTP Server Path Traversal Vulnerability Analysis (CVE-2021-41773 / CVE-2021-42013)",
+      "url": "https://blog.qualys.com/",
+      "published_date": "2021-10-08",
+      "relevant_ttps": "경로 정규화 결함 원인과 기본 설정 vs Require all granted·mod_cgi 환경의 위험 차이 분석."
+    }
+  ],
+  "lab_adaptation": {
+    "headers": [
+      "구분",
+      "실제 공개 출처 근거",
+      "본 랩 케이스 재구성 범위"
+    ],
+    "rows": [
+      [
+        "초기 침투 취약점",
+        "CVE-2021-42013 / CVE-2021-41773 (Exploit-DB EDB-50406, EDB-50512, CISA KEV)",
+        "DMZ 웹서버(dmz-web01)의 취약 설정과 패치·방어 원리 학습용으로 개념화해 반영"
+      ],
+      [
+        "내부 측면 이동",
+        "외부 노출 서버 침투 후 설정 파일 내 내부 계정 악용 일반 사례",
+        "내부 Windows Server 2022(srv-file01)의 서비스 계정 정기 백업 노이즈와 대비해 분석하도록 구성"
+      ],
+      [
+        "로그 결손 및 노이즈",
+        "실무 사고에서 빈번한 웹 로그 누락 및 외부 스캐너 트래픽 혼재",
+        "웹 로그 결손 구간을 PCAP·SIEM과 교차 확인하고 정상 트래픽 오탐을 배제하는 훈련으로 설계"
+      ]
+    ]
+  }
+}

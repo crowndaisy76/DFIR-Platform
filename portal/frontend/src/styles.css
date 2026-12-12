@@ -2346,3 +2346,101 @@ dialog::backdrop {
   .cn-breakdown > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .cn-callouts { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Public CVE link pill & Post-solve Provenance section */
+.cve-link-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--color-primitive-ssukgat-800);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.cve-link-badge:hover,
+.cve-link-badge:focus-visible {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--color-primitive-ssukgat-900);
+}
+.pv-public-cves {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius-md);
+  background: #f4faf2;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.pv-panel {
+  padding: 20px 22px;
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+.pv-head h2 {
+  margin: 8px 0 6px;
+  font-size: 19px;
+  font-weight: 750;
+  color: var(--color-primitive-ssukgat-900);
+}
+.pv-head p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.pv-group {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.pv-group h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-primitive-ssukgat-800);
+}
+.pv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+.pv-card {
+  display: grid;
+  gap: 7px;
+  align-content: start;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+.pv-card strong {
+  font-size: 13.5px;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+.pv-meta {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.pv-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}

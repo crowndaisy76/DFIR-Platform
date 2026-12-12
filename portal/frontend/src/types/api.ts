@@ -19,12 +19,16 @@ export interface CaseMetadata {
   difficulty: string
   status: string
   created_at: string
+  based_on_real_world?: boolean
+  public_cves?: string[]
   delivery_modes: Modes
   tools_used: string[]
   mitre_attack: { tactics: string[]; techniques: string[] }
 }
 export interface CaseSummary extends CaseMetadata {
   is_mockup: boolean
+  based_on_real_world?: boolean
+  public_cves?: string[]
   target_oses: string[]
   checkpoints_total: number
   checkpoints_solved: number
@@ -200,12 +204,48 @@ export interface ConceptsData {
   subtitle: string
   concepts: ConceptItem[]
 }
+export interface ProvenanceCve {
+  id: string
+  cvss?: string
+  affected_software: string
+  fixed_version?: string
+  cisa_kev?: boolean
+  nvd_url?: string
+  summary: string
+}
+export interface ProvenancePoc {
+  source: string
+  ref_id: string
+  title: string
+  url: string
+  how_used_in_case: string
+}
+export interface ProvenanceReport {
+  publisher: string
+  title: string
+  url: string
+  published_date?: string
+  relevant_ttps: string
+}
+export interface ProvenanceData {
+  case_id: string
+  locked: boolean
+  preview?: boolean
+  public_cves: string[]
+  counts: { cves: number; pocs: number; reports: number }
+  summary?: string
+  cves?: ProvenanceCve[]
+  poc_sources?: ProvenancePoc[]
+  threat_reports?: ProvenanceReport[]
+  lab_adaptation?: ConceptTable
+}
 export interface CaseDetail {
   manifest: Manifest
   is_mockup: boolean
   ticket_markdown: string
   walkthrough?: WalkthroughData | null
   concepts?: ConceptsData | null
+  provenance?: ProvenanceData | null
   checkpoints: Checkpoint[]
   detection_challenges: Challenge[]
   remediation_rubric_sections: string[]

@@ -7,14 +7,20 @@ import {
   ChevronDown,
   Circle,
   CircleCheck,
+  ExternalLink,
+  FileCode2,
+  FileText,
   GraduationCap,
   Lock,
   LockOpen,
   Search,
+  ShieldAlert,
   Terminal,
 } from "lucide-react"
 import { Badge, Empty, Meter, TechnicalText } from "../components/UI"
-import type { ConceptItem, ConceptsData } from "../types/api"
+import type { ConceptItem, ConceptsData, ProvenanceData } from "../types/api"
+
+const nvdHref = (cve: string) => "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(cve)
 
 function loadMastered(caseId: string): string[] {
   try {
@@ -188,41 +194,220 @@ function ConceptCard({
   )
 }
 
+function ProvenanceSection({ provenance }: { provenance: ProvenanceData }) {
+  if (provenance.locked) return null
+  const cves = provenance.cves ?? []
+  const pocs = provenance.poc_sources ?? []
+  const reports = provenance.threat_reports ?? []
+  return (
+    <section className="pv-panel stack" aria-label="실제 공격 출처 및 공개 참고 자료">
+      <div className="pv-head">
+        <div>
+          <div className="tags">
+            <Badge tone="good">실제 공격 출처 해금됨</Badge>
+            {provenance.public_cves.map((cve) => (
+              <a
+                key={cve}
+                className="cve-link-badge"
+                href={nvdHref(cve)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {cve}
+                <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+          <h2>실제 CVE · 공개 PoC · 분석 보고서 출처</h2>
+          {provenance.summary && (
+            <p>
+              <TechnicalText text={provenance.summary} />
+            </p>
+          )}
+        </div>
+      </div>
+
+      {cves.length > 0 && (
+        <div className="pv-group">
+          <h3>
+            <ShieldAlert size={15} aria-hidden="true" />
+            관련 CVE ({cves.length})
+          </h3>
+          <div className="pv-grid">
+            {cves.map((c) => (
+              <article className="pv-card" key={c.id}>
+                <div className="between">
+                  <div className="tags">
+                    <code className="case-id">{c.id}</code>
+                    {c.cvss && <Badge tone="warn">CVSS {c.cvss}</Badge>}
+                    {c.cisa_kev && <Badge tone="bad">CISA KEV</Badge>}
+                  </div>
+                  <a
+                    className="text-link"
+                    href={c.nvd_url || nvdHref(c.id)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    NVD
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </a>
+                </div>
+                <p className="pv-meta">
+                  대상: <strong>{c.affected_software}</strong>
+                  {c.fixed_version && (
+                    <>
+                      {" "}· 패치: <code>{c.fixed_version}</code>
+                    </>
+                  )}
+                </p>
+                <p className="pv-desc">
+                  <TechnicalText text={c.summary} />
+                </p>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {pocs.length > 0 && (
+        <div className="pv-group">
+          <h3>
+            <FileCode2 size={15} aria-hidden="true" />
+            공개 PoC 출처 ({pocs.length})
+          </h3>
+          <div className="pv-grid">
+            {pocs.map((p) => (
+              <article className="pv-card" key={p.ref_id + p.url}>
+                <div className="between">
+                  <div className="tags">
+                    <Badge tone="tag">{p.source}</Badge>
+                    <code className="case-id">{p.ref_id}</code>
+                  </div>
+                  {/^https?:\/\//i.test(p.url) && (
+                    <a className="text-link" href={p.url} target="_blank" rel="noreferrer">
+                      원문 보기
+                      <ExternalLink size={12} aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+                <strong>{p.title}</strong>
+                <p className="pv-desc">
+                  <TechnicalText text={p.how_used_in_case} />
+                </p>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {reports.length > 0 && (
+        <div className="pv-group">
+          <h3>
+            <FileText size={15} aria-hidden="true" />
+            실제 침해사고 · 보안 기관 분석 보고서 ({reports.length})
+          </h3>
+          <div className="pv-grid">
+            {reports.map((r) => (
+              <article className="pv-card" key={r.publisher + r.title}>
+                <div className="between">
+                  <div className="tags">
+                    <Badge>{r.publisher}</Badge>
+                    {r.published_date && <code className="muted">{r.published_date}</code>}
+                  </div>
+                  {/^https?:\/\//i.test(r.url) && (
+                    <a className="text-link" href={r.url} target="_blank" rel="noreferrer">
+                      보고서 열기
+                      <ExternalLink size={12} aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+                <strong>{r.title}</strong>
+                <p className="pv-desc">
+                  <TechnicalText text={r.relevant_ttps} />
+                </p>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {provenance.lab_adaptation && provenance.lab_adaptation.rows.length > 0 && (
+        <div className="pv-group">
+          <h3>실제 공개 출처 vs 랩 재구성 범위</h3>
+          <div className="table-scroll">
+            <table className="cn-table">
+              <thead>
+                <tr>
+                  {provenance.lab_adaptation.headers.map((h, i) => (
+                    <th key={i}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {provenance.lab_adaptation.rows.map((row, ri) => (
+                  <tr key={ri}>
+                    {row.map((cell, ci) => (
+                      <td key={ci}>
+                        {ci === 0 ? <strong>{cell}</strong> : <TechnicalText text={cell} />}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 export function Concepts({
+  caseId,
   data,
+  provenance,
   checkpointsSolved,
   checkpointsTotal,
   rulesPassed,
   rulesTotal,
+  previewUnlocked,
+  onUnlockPreview,
+  onRelockPreview,
   onJumpTab,
 }: {
-  data: ConceptsData
+  caseId: string
+  data: ConceptsData | null
+  provenance?: ProvenanceData | null
   checkpointsSolved: number
   checkpointsTotal: number
   rulesPassed: number
   rulesTotal: number
+  previewUnlocked: boolean
+  onUnlockPreview: () => void
+  onRelockPreview: () => void
   onJumpTab: (name: string) => void
 }) {
-  const [mastered, setMastered] = useState<string[]>(() => loadMastered(data.case_id))
+  const concepts = data?.concepts ?? []
+  const [mastered, setMastered] = useState<string[]>(() => loadMastered(caseId))
   const [category, setCategory] = useState("전체")
   const [query, setQuery] = useState("")
-  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(data.concepts.slice(0, 2).map((c) => c.id)))
-  const [previewUnlocked, setPreviewUnlocked] = useState(false)
+  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(concepts.slice(0, 2).map((c) => c.id)))
   const [confirmPeek, setConfirmPeek] = useState(false)
 
-  const caseSolved = checkpointsSolved >= checkpointsTotal && rulesPassed >= rulesTotal
+  const caseSolved =
+    checkpointsTotal + rulesTotal > 0 && checkpointsSolved >= checkpointsTotal && rulesPassed >= rulesTotal
   const isUnlocked = caseSolved || previewUnlocked
   const totalTasks = checkpointsTotal + rulesTotal
   const doneTasks = checkpointsSolved + rulesPassed
 
   const categories = useMemo(
-    () => ["전체", ...new Set(data.concepts.map((c) => c.category))],
-    [data.concepts],
+    () => ["전체", ...new Set(concepts.map((c) => c.category))],
+    [concepts],
   )
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return data.concepts.filter((c) => {
+    return concepts.filter((c) => {
       if (category !== "전체" && c.category !== category) return false
       if (!q) return true
       const haystack = [
@@ -241,15 +426,15 @@ export function Concepts({
         .toLowerCase()
       return haystack.includes(q)
     })
-  }, [data.concepts, category, query])
+  }, [concepts, category, query])
 
-  const masteredCount = data.concepts.filter((c) => mastered.includes(c.id)).length
+  const masteredCount = concepts.filter((c) => mastered.includes(c.id)).length
   const allOpen = filtered.length > 0 && filtered.every((c) => openIds.has(c.id))
 
   function toggleMastered(id: string) {
     setMastered((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-      saveMastered(data.case_id, next)
+      saveMastered(caseId, next)
       return next
     })
   }
@@ -269,16 +454,43 @@ export function Concepts({
   }
 
   if (!isUnlocked) {
+    const unlockItems: string[] = []
+    if (provenance) {
+      if (provenance.counts.pocs > 0) unlockItems.push(`공개 PoC 출처 ${provenance.counts.pocs}건`)
+      if (provenance.counts.reports > 0) unlockItems.push(`공개 분석 보고서 ${provenance.counts.reports}건`)
+    }
+    if (concepts.length > 0) unlockItems.push(`핵심 개념서 ${concepts.length}개`)
     return (
-      <section className="cn-lock-card" aria-label="핵심 개념서 잠금 안내">
+      <section className="cn-lock-card" aria-label="핵심 개념서 및 실제 출처 잠금 안내">
         <div className="cn-lock-icon" aria-hidden="true">
           <Lock size={24} />
         </div>
-        <h2>사건을 모두 해결한 뒤에 핵심 개념서가 열립니다</h2>
+        <h2>사건을 모두 해결한 뒤에 {provenance ? "실제 출처와 핵심 개념서" : "핵심 개념서"}가 열립니다</h2>
         <p className="cn-lock-desc">
-          풀이 전에 개념 목록이나 카테고리를 먼저 보면 어떤 도구와 아티팩트를 확인해야 하는지 스포일러가 될 수 있습니다.
-          체크포인트와 탐지 룰을 모두 통과하면 <strong>{data.concepts.length}개의 핵심 개념서</strong>가 자동으로 해금됩니다.
+          풀이 전에 PoC 원문·분석 보고서·개념 목록을 먼저 보면 침투 경로와 조사 포인트가 미리 노출됩니다.
+          체크포인트와 탐지 룰을 모두 통과하면 <strong>{unlockItems.join(" · ") || "학습 자료"}</strong>가 자동으로
+          해금됩니다.
         </p>
+
+        {provenance && provenance.public_cves.length > 0 && (
+          <div className="pv-public-cves">
+            <span>풀이 중 직접 조사 가능한 공개 CVE:</span>
+            <div className="tags">
+              {provenance.public_cves.map((cve) => (
+                <a
+                  key={cve}
+                  className="cve-link-badge"
+                  href={nvdHref(cve)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {cve}
+                  <ExternalLink size={11} aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="cn-lock-progress">
           <div className="cn-lock-stats">
@@ -324,7 +536,11 @@ export function Concepts({
             </button>
           ) : (
             <div className="cn-peek-confirm" role="alert">
-              <p>개념서에는 이 사건에서 다루는 아티팩트 종류와 분석 원리가 포함되어 있습니다. 정말 미리 열까요?</p>
+              <p>
+                {provenance
+                  ? "실제 PoC 출처, 공격 분석 보고서, 사건 개념서가 모두 공개됩니다. 정말 미리 열까요?"
+                  : "개념서에는 이 사건에서 다루는 아티팩트 종류와 분석 원리가 포함되어 있습니다. 정말 미리 열까요?"}
+              </p>
               <div className="actions">
                 <button type="button" onClick={() => setConfirmPeek(false)}>
                   취소 (잠금 유지)
@@ -333,7 +549,7 @@ export function Concepts({
                   type="button"
                   className="outline-brand"
                   onClick={() => {
-                    setPreviewUnlocked(true)
+                    onUnlockPreview()
                     setConfirmPeek(false)
                   }}
                 >
@@ -353,78 +569,85 @@ export function Concepts({
       {!caseSolved && previewUnlocked && (
         <div className="cn-preview-banner">
           <span>스포일러 미리 보기 상태입니다. 다시 잠그려면 우측 버튼을 누르세요.</span>
-          <button type="button" onClick={() => setPreviewUnlocked(false)}>
+          <button type="button" onClick={onRelockPreview}>
             <Lock size={13} aria-hidden="true" />
             다시 잠그기
           </button>
         </div>
       )}
-      <section className="cn-hero">
-        <div className="cn-hero-head">
-          <div>
-            <h2>{data.title}</h2>
-            <p>{data.subtitle}</p>
-          </div>
-          <div className="cn-hero-meta">
-            <span className="cn-progress-badge">
-              {masteredCount} / {data.concepts.length} 개념 체득 완료
-            </span>
-          </div>
-        </div>
-        <Meter current={masteredCount} total={data.concepts.length} />
-      </section>
 
-      <section className="cn-toolbar" aria-label="개념서 필터 및 검색">
-        <div className="cn-cats tags" role="group" aria-label="주제별 필터">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              className="filter-pill"
-              aria-pressed={category === cat}
-              onClick={() => setCategory(cat)}
-            >
-              {category === cat && <Check size={12} aria-hidden="true" />}
-              {cat}
-            </button>
-          ))}
-        </div>
-        <div className="cn-search-row">
-          <label className="spl-mini-search grow">
-            <Search size={14} aria-hidden="true" />
-            <input
-              type="search"
-              placeholder="개념·키워드 검색 (예: spath, DEFAULT, 매직 바이트, FTK, Clock Skew)…"
-              aria-label="핵심 개념 검색"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <button type="button" onClick={toggleAll} disabled={!filtered.length}>
-            {allOpen ? "모두 접기" : "모두 펼치기"}
-          </button>
-        </div>
-      </section>
+      {provenance && <ProvenanceSection provenance={provenance} />}
 
-      {filtered.length ? (
-        <div className="cn-list">
-          {filtered.map((item) => {
-            const origIdx = data.concepts.findIndex((c) => c.id === item.id)
-            return (
-              <ConceptCard
-                key={item.id}
-                item={item}
-                index={origIdx}
-                mastered={mastered.includes(item.id)}
-                expanded={openIds.has(item.id) || query.trim().length > 0}
-                onToggleExpand={() => toggleExpand(item.id)}
-                onToggleMastered={() => toggleMastered(item.id)}
-              />
-            )
-          })}
-        </div>
-      ) : (
-        <Empty>검색어에 해당하는 개념 항목이 없습니다.</Empty>
+      {data && (
+        <>
+          <section className="cn-hero">
+            <div className="cn-hero-head">
+              <div>
+                <h2>{data.title}</h2>
+                <p>{data.subtitle}</p>
+              </div>
+              <div className="cn-hero-meta">
+                <span className="cn-progress-badge">
+                  {masteredCount} / {concepts.length} 개념 체득 완료
+                </span>
+              </div>
+            </div>
+            <Meter current={masteredCount} total={Math.max(1, concepts.length)} />
+          </section>
+
+          <section className="cn-toolbar" aria-label="개념서 필터 및 검색">
+            <div className="cn-cats tags" role="group" aria-label="주제별 필터">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className="filter-pill"
+                  aria-pressed={category === cat}
+                  onClick={() => setCategory(cat)}
+                >
+                  {category === cat && <Check size={12} aria-hidden="true" />}
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div className="cn-search-row">
+              <label className="spl-mini-search grow">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="개념·키워드 검색 (예: spath, DEFAULT, 매직 바이트, FTK, Clock Skew)…"
+                  aria-label="핵심 개념 검색"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+              <button type="button" onClick={toggleAll} disabled={!filtered.length}>
+                {allOpen ? "모두 접기" : "모두 펼치기"}
+              </button>
+            </div>
+          </section>
+
+          {filtered.length ? (
+            <div className="cn-list">
+              {filtered.map((item) => {
+                const origIdx = concepts.findIndex((c) => c.id === item.id)
+                return (
+                  <ConceptCard
+                    key={item.id}
+                    item={item}
+                    index={origIdx}
+                    mastered={mastered.includes(item.id)}
+                    expanded={openIds.has(item.id) || query.trim().length > 0}
+                    onToggleExpand={() => toggleExpand(item.id)}
+                    onToggleMastered={() => toggleMastered(item.id)}
+                  />
+                )
+              })}
+            </div>
+          ) : (
+            <Empty>검색어에 해당하는 개념 항목이 없습니다.</Empty>
+          )}
+        </>
       )}
     </div>
   )

@@ -194,6 +194,53 @@ def test_notes_reports_roundtrip_and_case_isolation(client):
     assert client.get("/api/cases/unknown/notes").status_code == 404
 
 
+def test_provenance_lock_preview_and_unlock(client, monkeypatch):
+    case_dir = cases.CASES_DIR / "TEST-01"
+    manifest_path = case_dir / "case_manifest.yaml"
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    manifest["based_on_real_world"] = True
+    manifest["public_cves"] = ["CVE-2021-42013"]
+    manifest_path.write_text(yaml.safe_dump(manifest, allow_unicode=True), encoding="utf-8")
+    (case_dir / "provenance.json").write_text(json.dumps({
+        "case_id": "TEST-01",
+        "public_cves": ["CVE-2021-42013"],
+        "summary": "Real-world provenance summary",
+        "cves": [{"id": "CVE-2021-42013", "affected_software": "Apache 2.4.50", "summary": "Path flaw"}],
+        "poc_sources": [{"source": "Exploit-DB", "ref_id": "EDB-50406", "title": "Apache PoC",
+                         "url": "https://www.exploit-db.com/exploits/50406", "how_used_in_case": "Initial Access"}],
+        "threat_reports": [{"publisher": "CISA", "title": "KEV", "url": "https://www.cisa.gov/",
+                            "relevant_ttps": "Active exploitation"}],
+    }), encoding="utf-8")
+
+    # Summary exposes based_on_real_world and public_cves without leaking PoC details.
+    summary = ok(client.get("/api/cases"))["cases"][0]
+    assert summary["based_on_real_world"] is True
+    assert summary["public_cves"] == ["CVE-2021-42013"]
+
+    # Before solving, provenance is locked on the server and omits PoC / report details.
+    locked = ok(client.get(CASE))["provenance"]
+    assert locked["locked"] is True and locked["public_cves"] == ["CVE-2021-42013"]
+    assert locked["counts"] == {"cves": 1, "pocs": 1, "reports": 1}
+    assert "poc_sources" not in locked and "threat_reports" not in locked
+
+    # Explicit preview flag unlocks with preview=True.
+    preview = ok(client.get(CASE + "?preview_provenance=true"))["provenance"]
+    assert preview["locked"] is False and preview["preview"] is True
+    assert preview["poc_sources"][0]["ref_id"] == "EDB-50406"
+
+    # Solving all checkpoints and detection rules automatically unlocks provenance.
+    ok(client.post(CASE + "/checkpoints/A/submit", json=dict(answer="Exact")))
+    ok(client.post(CASE + "/checkpoints/B/submit", json=dict(answer="case")))
+    ok(client.post(CASE + "/checkpoints/C/submit", json=dict(answer="UID-01")))
+    ok(client.post(CASE + "/checkpoints/N/submit", json=dict(answer="42")))
+    fake_rows(monkeypatch, [{"event_uid": "M-1"}, {"event_uid": "M-2"}])
+    ok(client.post(DETECT, json=dict(rule_id="D", spl="index=case_test")))
+    unlocked = ok(client.get(CASE))["provenance"]
+    assert unlocked["locked"] is False and unlocked["preview"] is False
+    assert unlocked["poc_sources"][0]["ref_id"] == "EDB-50406"
+    assert unlocked["threat_reports"][0]["publisher"] == "CISA"
+
+
 @pytest.mark.parametrize(("span", "bucket"), [(65, "00:01"), (3910, "01:05"), (90200, "01:00")])
 def test_search_histogram_summary_truncation(client, monkeypatch, span, bucket):
     fake_rows(monkeypatch, [{"_raw": "evt", "_time": span, "host": "A", "User": ["abc", "def"]},

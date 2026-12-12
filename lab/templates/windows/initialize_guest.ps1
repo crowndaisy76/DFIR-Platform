@@ -92,8 +92,15 @@ try {
     if (!$media) { throw 'VMware Tools DVD missing' }
     $setup = Join-Path ($media.DeviceID + '\') 'setup64.exe'
     if (!(Test-Path -LiteralPath $setup)) { $setup = Join-Path ($media.DeviceID + '\') 'setup.exe' }
-    $installer = Start-Process -FilePath $setup -ArgumentList '/S /v"/qn REBOOT=ReallySuppress"' -Wait -PassThru
+    $installer = Start-Process -FilePath $setup -ArgumentList '/S /v"/qn REBOOT=ReallySuppress ADDLOCAL=ALL"' -Wait -PassThru
     if ($installer.ExitCode -notin 0,3010) { throw "VMware Tools setup exit $($installer.ExitCode)" }
+    # Ensure Windows console / PowerShell supports QuickEdit and Ctrl+V paste out of the box
+    foreach ($consoleKey in @('HKCU:\Console', 'Registry::HKEY_USERS\.DEFAULT\Console')) {
+        New-Item -Path $consoleKey -Force | Out-Null
+        New-ItemProperty -Path $consoleKey -Name 'ForceV2' -PropertyType DWord -Value 1 -Force | Out-Null
+        New-ItemProperty -Path $consoleKey -Name 'QuickEdit' -PropertyType DWord -Value 1 -Force | Out-Null
+        New-ItemProperty -Path $consoleKey -Name 'CtrlKeyShortcutsDisabled' -PropertyType DWord -Value 0 -Force | Out-Null
+    }
 
     $login = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
     Set-ItemProperty $login AutoAdminLogon '0'

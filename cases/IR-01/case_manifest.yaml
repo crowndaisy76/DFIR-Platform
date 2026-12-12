@@ -1,0 +1,72 @@
+case_id: IR-01
+title: "DMZ Apache 웹서버 경로 탐색(CVE-2021-42013) 및 내부 파일서버 침해 대응"
+track: enterprise-ir
+difficulty: intermediate
+status: ready
+created_at: "2026-12-12"
+based_on_real_world: true
+public_cves:
+  - CVE-2021-42013
+delivery_modes:
+  offline_evidence: true
+  live_vm_instance: true
+  live_splunk: true
+tools_used:
+  - Splunk (SPL)
+  - Wireshark / tshark
+  - CyberChef
+  - Hayabusa
+  - Chainsaw
+  - MFTECmd / TimelineExplorer
+  - FTK Imager
+  - Volatility 3
+  - VMware Workstation
+mitre_attack:
+  tactics:
+    - Initial Access
+    - Lateral Movement
+    - Exfiltration
+  techniques:
+    - Exploit Public-Facing Application
+    - Valid Accounts
+    - Exfiltration Over Web Service
+evidence_artifacts:
+  - id: EV-01
+    type: linux_uac
+    filename: IR01_dmz_web01_triage.tar.gz
+    size_bytes: 725
+    md5: 8e8577c915f9cf8bc58465e6a0b2f766
+    sha256: 2126ecd9d73cb233c297087d41ffdcff78aa01f34b1fbcef702784df04e6612e
+    storage:
+      warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_dmz_web01_triage.tar.gz
+      gdrive_file_id: ""
+  - id: EV-02
+    type: pcap
+    filename: IR01_dmz_net.pcap
+    size_bytes: 946
+    md5: c808944356838f6cd5b0dfcd9cf6a57a
+    sha256: 789eef6d54e60b9d250bf978bb6b85d20e2d097ba271be2b3ee7024ea8dce2e9
+    storage:
+      warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_dmz_net.pcap
+      gdrive_file_id: ""
+live_environment:
+  splunk:
+    index: case_ir_01
+    time_range_utc:
+      earliest: "2026-12-12T00:00:00Z"
+      latest: "2026-12-12T06:00:00Z"
+  vm_instances:
+    - name: ir01-srvfile01
+      os: windows
+      role: Internal Windows Server 2022 File Server (Base Monitored Lab)
+      template_id: winserver2022-base
+      golden_image:
+        vmware_vmx: D:\DFIR-Platform\base-templates\winserver2022-base\winserver2022-base.vmx
+        snapshot_name: clean-monitored
+      resources:
+        vcpu: 2
+        ram_mb: 4096
+      access:
+        protocol: rdp
+        credentials_hint: "dfiradmin / DfirLab2026! (D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt)"
+      active_persistence: false
