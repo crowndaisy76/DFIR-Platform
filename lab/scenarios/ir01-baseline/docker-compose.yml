@@ -1,0 +1,14 @@
+services:
+  dmz-web01-hardened:
+    image: httpd:2.4.51-alpine
+    container_name: ir01-dmz-web01-hardened
+    ports:
+      - "127.0.0.1:8085:80"
+    volumes:
+      - ./httpd-hardened.conf:/usr/local/apache2/conf/httpd.conf:ro
+      - ./htdocs:/usr/local/apache2/htdocs:ro
+    read_only: true
+    tmpfs:
+      - /usr/local/apache2/logs:rw,noexec,nosuid
+      - /tmp:rw,noexec,nosuid
+    restart: "no"

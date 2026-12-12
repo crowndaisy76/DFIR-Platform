@@ -2,7 +2,7 @@ case_id: IR-01
 title: "DMZ Apache 웹서버 경로 탐색(CVE-2021-42013) 및 내부 파일서버 침해 대응"
 track: enterprise-ir
 difficulty: intermediate
-status: ready
+status: draft
 created_at: "2026-12-12"
 based_on_real_world: true
 public_cves:
@@ -14,12 +14,6 @@ delivery_modes:
 tools_used:
   - Splunk (SPL)
   - Wireshark / tshark
-  - CyberChef
-  - Hayabusa
-  - Chainsaw
-  - MFTECmd / TimelineExplorer
-  - FTK Imager
-  - Volatility 3
   - VMware Workstation
 mitre_attack:
   tactics:

@@ -86,34 +86,34 @@
     {
       "id": "Q2",
       "phase": "triage_siem",
-      "question": "dmz-web01 로그에서 결손이 발생한 시간대를 PCAP과 대조해 초기 침투에 악용된 CVE 번호를 입력하세요.",
+      "question": "dmz-web01 접근 로그의 기록 공백 구간을 IR01_dmz_net.pcap과 대조해 최초 비정상 요청이 발생한 UTC 시각을 입력하세요.",
       "accepted_answers": ["<conceptual_placeholder>"],
       "match_type": "case_insensitive",
       "recommended_tools": ["Splunk (SPL)", "Wireshark / tshark"],
       "socratic_hints": [
-        "티켓 상단의 공개 참조 CVE와 dmz-web01의 소프트웨어 버전을 함께 확인하세요."
+        "정상 헬스체크(/healthz) 간격이 끊긴 시간대를 먼저 찾고 같은 구간의 PCAP 패킷을 확인하세요."
       ]
     },
     {
       "id": "Q3",
       "phase": "memory_network",
-      "question": "내부 파일서버(srv-file01)에 정규 백업 시간 외 접근한 서비스 계정명을 입력하세요.",
+      "question": "내부 파일서버(srv-file01)에 정규 백업 시간 외 접근한 출발지 IP와 계정 조합을 입력하세요.",
       "accepted_answers": ["<conceptual_placeholder>"],
       "match_type": "case_insensitive",
-      "recommended_tools": ["Splunk (SPL)", "Hayabusa"],
+      "recommended_tools": ["Splunk (SPL)", "VMware Workstation"],
       "socratic_hints": [
-        "승인된 01:00~01:15 UTC 정기 백업 시간과 다른 시각에 접속한 계정을 비교하세요."
+        "승인된 01:00~01:15 UTC 정기 백업 로그의 출발지 호스트와 시간대 외 이벤트를 비교하세요."
       ]
     },
     {
       "id": "Q4",
       "phase": "scope_remediation",
-      "question": "CVE-2021-42013의 근본적 재발 방지를 위해 업그레이드해야 하는 Apache HTTP Server 최소 패치 버전은 무엇입니까?",
+      "question": "호스트·네트워크 교차 검증 결과 확인된 침해 영향 호스트 목록과 최우선 격리·패치 대상을 입력하세요.",
       "accepted_answers": ["<conceptual_placeholder>"],
       "match_type": "case_insensitive",
-      "recommended_tools": ["NVD / Apache Advisory"],
+      "recommended_tools": ["Splunk (SPL)", "Wireshark / tshark"],
       "socratic_hints": [
-        "공개 참조 CVE의 공식 벤더 권고안에서 패치 버전을 확인하세요."
+        "DMZ 웹서버와 내부 파일서버 간 이동 흔적을 기준으로 영향 호스트와 패치·설정 강화 대상을 정리하세요."
       ]
     }
   ],
