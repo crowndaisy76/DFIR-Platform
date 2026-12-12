@@ -27,6 +27,7 @@ import { Scratchpad } from "../components/Scratchpad"
 import { Checkpoints, Detection, Reports } from "./Investigation"
 import { Benchmark } from "./AI"
 import { Walkthrough } from "./Walkthrough"
+import { Concepts } from "./Concepts"
 
 const modeLabels: [keyof Modes, string][] = [
   ["offline_evidence", "Offline"],
@@ -473,14 +474,25 @@ export function Cases() {
     </div>
   )
 }
-const tabs = ["티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "AI 벤치마크"] as const
-const guideTabs = ["실습 가이드", ...tabs] as const
-type WorkspaceTab = (typeof guideTabs)[number]
+type WorkspaceTab =
+  | "실습 가이드"
+  | "핵심 개념"
+  | "티켓 · 증거물"
+  | "체크포인트"
+  | "탐지 룰"
+  | "IR 보고서"
+  | "AI 벤치마크"
 export function Workspace({ id }: { id: string }) {
   const detail = useResource(useCallback(() => api.case(id), [id]))
   const c = detail.data
   const index = c?.manifest.live_environment?.splunk?.index
-  const options: readonly WorkspaceTab[] = c?.walkthrough ? guideTabs : tabs
+  const options: readonly WorkspaceTab[] = c?.walkthrough
+    ? c?.concepts
+      ? ["실습 가이드", "티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "핵심 개념", "AI 벤치마크"]
+      : ["실습 가이드", "티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "AI 벤치마크"]
+    : c?.concepts
+      ? ["티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "핵심 개념", "AI 벤치마크"]
+      : ["티켓 · 증거물", "체크포인트", "탐지 룰", "IR 보고서", "AI 벤치마크"]
   const [selection, setSelection] = useState<WorkspaceTab>()
   const [visited, setVisited] = useState<Set<WorkspaceTab>>(new Set())
   const tab = selection && options.includes(selection) ? selection : options[0]
@@ -536,6 +548,15 @@ export function Workspace({ id }: { id: string }) {
                           checkpoints={c.checkpoints}
                           detections={c.detection_challenges}
                           splunkIndex={index}
+                          onJumpTab={jumpToTab}
+                        />
+                      ) : name === "핵심 개념" && c.concepts ? (
+                        <Concepts
+                          data={c.concepts}
+                          checkpointsSolved={c.checkpoints.filter((cp) => cp.solved).length}
+                          checkpointsTotal={c.checkpoints.length}
+                          rulesPassed={c.detection_challenges.filter((r) => r.passed).length}
+                          rulesTotal={c.detection_challenges.length}
                           onJumpTab={jumpToTab}
                         />
                       ) : name === "티켓 · 증거물" ? (

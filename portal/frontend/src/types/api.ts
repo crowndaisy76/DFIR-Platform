@@ -169,11 +169,43 @@ export interface WalkthroughData {
   evidence_vault_path: string
   steps: WalkthroughStep[]
 }
+export interface ConceptPoint {
+  label: string
+  detail: string
+}
+export interface ConceptTable {
+  headers: string[]
+  rows: string[][]
+}
+export interface ConceptBreakdown {
+  token: string
+  meaning: string
+}
+export interface ConceptItem {
+  id: string
+  step_ref?: string
+  category: string
+  title: string
+  summary: string
+  why_in_this_case: string
+  key_points: ConceptPoint[]
+  comparison_table?: ConceptTable
+  command_breakdown?: ConceptBreakdown[]
+  common_pitfall?: string
+  exam_or_field_tip?: string
+}
+export interface ConceptsData {
+  case_id: string
+  title: string
+  subtitle: string
+  concepts: ConceptItem[]
+}
 export interface CaseDetail {
   manifest: Manifest
   is_mockup: boolean
   ticket_markdown: string
   walkthrough?: WalkthroughData | null
+  concepts?: ConceptsData | null
   checkpoints: Checkpoint[]
   detection_challenges: Challenge[]
   remediation_rubric_sections: string[]

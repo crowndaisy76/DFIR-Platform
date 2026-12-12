@@ -1,0 +1,35 @@
+{
+  "case_id": "TEMPLATE",
+  "title": "사건 핵심 DFIR 개념서",
+  "subtitle": "이 사건을 분석하며 체득해야 할 포렌식 원리, OS 내부 구조, 로그·네트워크 분석, 탐지 엔지니어링 개념을 정리합니다.",
+  "concepts": [
+    {
+      "id": "concept-01",
+      "step_ref": "Step 1",
+      "category": "무결성 · 증거 수집",
+      "title": "개념 제목 (스포일러 없이 전이 가능한 기술 원리 중심)",
+      "summary": "1~2문장의 직설적인 핵심 요약",
+      "why_in_this_case": "이 사건의 어떤 아티팩트 또는 조사 단계에서 이 개념이 필요한지 설명",
+      "key_points": [
+        {
+          "label": "핵심 항목 1",
+          "detail": "구체적인 동작 원리 설명"
+        }
+      ],
+      "comparison_table": {
+        "headers": ["구분", "대상", "특징"],
+        "rows": [
+          ["항목 A", "대상 A", "설명 A"]
+        ]
+      },
+      "command_breakdown": [
+        {
+          "token": "예시 옵션 또는 파이프 구문",
+          "meaning": "해당 구문의 동작 의미"
+        }
+      ],
+      "common_pitfall": "초보자가 자주 겪는 오해 또는 실수",
+      "exam_or_field_tip": "디포전 2급 실기 또는 실무 IR 적용 포인트"
+    }
+  ]
+}

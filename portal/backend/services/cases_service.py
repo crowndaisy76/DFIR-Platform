@@ -120,8 +120,13 @@ def get_case_detail(case_id: str):
     wt_path = case_dir / "walkthrough.json"
     if wt_path.is_file():
         walkthrough = json.loads(checked_path(wt_path).read_text(encoding="utf-8-sig"))
+    concepts = None
+    concepts_path = case_dir / "concepts.json"
+    if concepts_path.is_file():
+        concepts = json.loads(checked_path(concepts_path).read_text(encoding="utf-8-sig"))
     return public(dict(manifest=manifest, is_mockup=manifest["title"].startswith("[MOCKUP]"), ticket_markdown=ticket,
-                       walkthrough=walkthrough, checkpoints=checkpoints, detection_challenges=challenges,
+                       walkthrough=walkthrough, concepts=concepts, checkpoints=checkpoints,
+                       detection_challenges=challenges,
                        notes=note[0] if note else "",
                        remediation_rubric_sections=[k for k in grading.REPORT_SECTIONS if k in truth["remediation_rubric"]],
                        latest_report=report_view(last) if last else None))

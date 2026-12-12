@@ -80,6 +80,7 @@ def test_discovery_health_privacy(client, monkeypatch):
     detail = ok(client.get(CASE))
     assert detail["is_mockup"] and detail["ticket_markdown"] == "# 사건 접수"
     assert detail["walkthrough"] is None
+    assert detail["concepts"] is None
     assert detail["detection_challenges"][0]["expected_count"] == 2
     raw = json.dumps(detail)
     for key in cases.PRIVATE_KEYS:

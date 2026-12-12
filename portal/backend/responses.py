@@ -208,6 +208,7 @@ class CaseDetail(TypedDict):
     is_mockup: bool
     ticket_markdown: str
     walkthrough: Row | None
+    concepts: Row | None
     checkpoints: list[Checkpoint]
     detection_challenges: list[Challenge]
     remediation_rubric_sections: list[str]
