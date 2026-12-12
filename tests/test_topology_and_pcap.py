@@ -446,3 +446,46 @@ def test_hec_payload_omits_negative_filetime_zero_epoch():
     valid = {**rec, "time": 1797069600.0}
     payload_ok = ingest_logs._hec_payload(valid, "case_ir_01")
     assert payload_ok["time"] == 1797069600.0
+
+
+def test_caldera_env_key_resolution_and_status_redaction(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("CALDERA_API_KEY", raising=False)
+    monkeypatch.delenv("CALDERA_URL", raising=False)
+    cal_dir = tmp_path / "lab" / "caldera"
+    cal_dir.mkdir(parents=True)
+    (cal_dir / ".env").write_text("CALDERA_URL=http://127.0.0.1:8888\nCALDERA_API_KEY=SUPER_SECRET_KEY_123\n", encoding="utf-8")
+
+    class DummyCfg:
+        root = tmp_path
+
+    assert s2._resolve_caldera_api_key(DummyCfg()) == "SUPER_SECRET_KEY_123"
+
+    class FakeResp:
+        def __init__(self, data, status=200):
+            self._data = data
+            self.status_code = status
+
+        def json(self):
+            return self._data
+
+    class FakeSession:
+        def __init__(self):
+            self.headers = {}
+
+        def get(self, url, timeout=15):
+            assert self.headers.get("KEY") == "SUPER_SECRET_KEY_123"
+            if url.endswith("/health"):
+                return FakeResp({"version": "5.2.0", "application": "CALDERA", "plugins": [{"name": "sandcat", "enabled": True}]})
+            if url.endswith("/adversaries"):
+                return FakeResp([{"adversary_id": "a1"}, {"adversary_id": "a2"}])
+            if url.endswith("/abilities"):
+                return FakeResp([{"ability_id": "ab1"}])
+            return FakeResp([])
+
+    monkeypatch.setattr(s2.requests, "Session", FakeSession)
+    st = s2.check_caldera_status(DummyCfg())
+    assert st["reachable"] is True
+    assert st["version"] == "5.2.0"
+    assert st["adversaries_count"] == 2
+    assert st["abilities_count"] == 1
+    assert "SUPER_SECRET_KEY_123" not in json.dumps(st)

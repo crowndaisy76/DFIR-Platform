@@ -78,25 +78,26 @@ stage2_steps:
       target: guest
       timeout_seconds: 180
     delay_after_seconds: 3
-  - name: "Act 3 - Workstation Local Persistence via Registry Run Key & Scheduled Task (Official Atomic Red Team)"
+  - name: "Act 3a - Workstation Stealth Policy Explorer Run Key Persistence (Official Atomic T1547.001 #12)"
     node: wkstn
     adapter: atomic
     atomic_tests:
       - technique_id: T1547.001
-        test_number: 1
-        label: "Registry Run Key Persistence (HKCU Run)"
+        test_number: 12
+        label: "HKCU Policies Explorer Run Key Persistence (FinanceSyncAgent)"
         input_args:
-          command_to_execute: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File C:\\Users\\Public\\staging\\finance_sync_worker.ps1"
+          target_key_value_name: "FinanceSyncAgent"
+          payload: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File C:\\Users\\Public\\staging\\finance_sync_worker.ps1"
         delay_seconds: 2
         cleanup: false
-      - technique_id: T1053.005
-        test_number: 2
-        label: "Local Scheduled Task Creation"
-        input_args:
-          task_command: "C:\\Windows\\System32\\cmd.exe /c echo FinanceAuditTask >> C:\\Users\\Public\\staging\\sync_heartbeat.log"
-          time: "23:55"
-        delay_seconds: 2
-        cleanup: false
+    delay_after_seconds: 2
+  - name: "Act 3b - Workstation Scheduled Task Persistence (FinanceLedgerSync)"
+    node: wkstn
+    adapter: hook
+    hook:
+      script_path: lab/scenarios/ir01-multihost/persistence_task_wkstn01.ps1
+      target: guest
+      timeout_seconds: 120
     delay_after_seconds: 2
   - name: "Act 4 - Internal Server Service & Firewall Discovery (Official Atomic Red Team)"
     node: srv
@@ -105,6 +106,8 @@ stage2_steps:
       - technique_id: T1007
         test_number: 2
         label: "System Service Discovery (net start)"
+        input_args:
+          output_file: "C:\\ProgramData\\svc_inventory.txt"
         delay_seconds: 2
         cleanup: false
       - technique_id: T1016

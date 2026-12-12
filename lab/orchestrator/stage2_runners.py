@@ -815,6 +815,75 @@ def run_atomic_adapter(
 # ---------------------------------------------------------------------------
 
 
+def _load_caldera_env(cfg: Config) -> dict[str, str]:
+    values: dict[str, str] = {}
+    env_file = cfg.root / "lab" / "caldera" / ".env"
+    if env_file.is_file():
+        for raw_line in env_file.read_text(encoding="utf-8-sig").splitlines():
+            line = raw_line.strip().removeprefix("export ")
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            val = v.strip()
+            if val[:1] in ("'", '"') and val.endswith(val[0]):
+                val = val[1:-1]
+            values[k.strip()] = val
+    return values
+
+
+def _resolve_caldera_api_key(cfg: Config, api_key: str | None = None) -> str | None:
+    if api_key:
+        return api_key
+    env_val = os.environ.get("CALDERA_API_KEY")
+    if env_val:
+        return env_val
+    return _load_caldera_env(cfg).get("CALDERA_API_KEY") or None
+
+
+def check_caldera_status(
+    cfg: Config,
+    *,
+    caldera_url: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
+    """Query local MITRE Caldera v5 health, version, enabled plugins, adversaries, and active agents."""
+    env_map = _load_caldera_env(cfg)
+    base_url = (caldera_url or os.environ.get("CALDERA_URL") or env_map.get("CALDERA_URL") or "http://127.0.0.1:8888").rstrip("/")
+    resolved_key = _resolve_caldera_api_key(cfg, api_key)
+    headers = {"KEY": resolved_key} if resolved_key else {}
+    session = requests.Session()
+    session.headers.update(headers)
+    h = session.get(f"{base_url}/api/v2/health", timeout=15)
+    if h.status_code >= 400:
+        raise PlatformError(f"Caldera health check failed: HTTP {h.status_code}")
+    health = h.json()
+    adv_count = None
+    ability_count = None
+    agent_count = None
+    if resolved_key:
+        r_adv = session.get(f"{base_url}/api/v2/adversaries", timeout=15)
+        if r_adv.status_code < 400 and isinstance(r_adv.json(), list):
+            adv_count = len(r_adv.json())
+        r_ab = session.get(f"{base_url}/api/v2/abilities", timeout=15)
+        if r_ab.status_code < 400 and isinstance(r_ab.json(), list):
+            ability_count = len(r_ab.json())
+        r_ag = session.get(f"{base_url}/api/v2/agents", timeout=15)
+        if r_ag.status_code < 400 and isinstance(r_ag.json(), list):
+            agent_count = len(r_ag.json())
+    plugins = [p.get("name") for p in (health.get("plugins") or []) if isinstance(p, dict) and p.get("enabled")]
+    return {
+        "reachable": True,
+        "url": base_url,
+        "version": health.get("version"),
+        "application": health.get("application"),
+        "api_key_configured": bool(resolved_key),
+        "enabled_plugins": plugins,
+        "adversaries_count": adv_count,
+        "abilities_count": ability_count,
+        "active_agents_count": agent_count,
+    }
+
+
 def run_caldera_adapter(
     cfg: Config,
     *,
@@ -880,9 +949,9 @@ def run_caldera_adapter(
             },
         }
 
-    resolved_key = api_key or os.environ.get("CALDERA_API_KEY")
+    resolved_key = _resolve_caldera_api_key(cfg, api_key)
     if not resolved_key:
-        raise PlatformError("Caldera API key is required (pass --caldera-api-key or set CALDERA_API_KEY)")
+        raise PlatformError("Caldera API key is required (pass --caldera-api-key, set CALDERA_API_KEY, or configure lab/caldera/.env)")
 
     headers = {"KEY": resolved_key, "Content-Type": "application/json"}
     stage_dir = child(cfg.location("hot", "staging"), case_id)
@@ -1278,6 +1347,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_pr.add_argument("--brief", required=True)
     p_pr.add_argument("--os", choices=("windows", "linux"), default="windows", dest="os_family")
     p_pr.add_argument("--top-k", type=int, default=12)
+
+    p_cs = sub.add_parser("caldera-status", help="Check live MITRE Caldera v5 API health, plugins, adversaries, and agents")
+    p_cs.add_argument("--url", help="Override Caldera URL (default: lab/caldera/.env or http://127.0.0.1:8888)")
     return p
 
 
@@ -1290,6 +1362,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "validate-plan":
         plan = load_stage2_plan(cfg, args.plan, expected_os=args.os_family, verify_catalog=not args.skip_catalog)
         print(json.dumps({"valid": True, "plan_sha256": _canonical_sha256(plan), "plan": plan}, indent=2, ensure_ascii=False))
+    elif args.command == "caldera-status":
+        print(json.dumps(check_caldera_status(cfg, caldera_url=args.url), indent=2, ensure_ascii=False))
     else:
         res = build_stage2_planner_prompt(cfg, args.brief, os_family=args.os_family, top_k=args.top_k)
         print(res["prompt"])

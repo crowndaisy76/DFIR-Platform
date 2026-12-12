@@ -128,8 +128,9 @@ python lab/orchestrator/lab_pipeline.py build `
   --stage2-adapter hook --hook-script D:\DFIR-Platform\local-playbooks\scenario_03.ps1 --hook-target guest `
   --archive --write-manifest --destroy-work-vm
 
-# MITRE Caldera v5 REST API 사용
-$env:CALDERA_API_KEY = "<red-api-key>"
+# MITRE Caldera v5 (`lab/caldera`, dfir-caldera on http://127.0.0.1:8888) 상태 확인 및 실행
+# CALDERA_API_KEY는 lab/caldera/.env에서 자동 조회됩니다.
+python lab/orchestrator/stage2_runners.py caldera-status
 python lab/orchestrator/lab_pipeline.py build `
   --case IR-04 --template winserver2022-base --mode hybrid `
   --stage2-adapter caldera --caldera-url http://127.0.0.1:8888 --caldera-adversary-id <uuid> `

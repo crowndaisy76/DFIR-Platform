@@ -138,3 +138,4 @@ tooling:
     atomic_red_team_zip: 'D:\DFIR-Platform\purple-team\atomic-red-team.zip'
     invoke_atomic_zip: 'D:\DFIR-Platform\purple-team\invoke-atomicredteam.zip'
     powershell_yaml_zip: 'D:\DFIR-Platform\purple-team\powershell-yaml.zip'
+    caldera_compose_file: 'C:\Users\gksgm\.gemini\antigravity\scratch\dfir-platform\lab\caldera\docker-compose.yml'

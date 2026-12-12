@@ -3,6 +3,7 @@
 .env.local
 *.local.*
 LOCAL_CREDENTIALS.txt
+lab/caldera/conf/local.yml
 *.key
 *.pem
 

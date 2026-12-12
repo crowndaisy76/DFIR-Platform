@@ -1,7 +1,7 @@
 {
   "case_id": "IR-01",
   "public_cves": [],
-  "summary": "IR-01은 단일 CVE 익스플로잇 대신 실전 기업 침해사고에서 가장 빈번하게 관찰되는 다중 호스트 침투 후 행위(Post-Exploitation: 단말 정찰 → 내부 웹/파일 서비스 비인가 조회·스테이징·반출 → 레지스트리 Run 키·예약 작업 지속성 → 내부 서버 서비스·방화벽 정찰)를 공식 퍼플팀 테스트 카탈로그(Red Canary Atomic Red Team)와 2대 동시 가동 VM 토폴로지로 100% 실제 실행·채증한 사건입니다.",
+  "summary": "IR-01은 단일 CVE 익스플로잇 대신 실전 기업 침해사고에서 가장 빈번하게 관찰되는 다중 호스트 침투 후 행위(Post-Exploitation: 단말 정찰 → 내부 웹/파일 서비스 비인가 조회·스테이징·반출 → 레지스트리 정책 Run 키 시도 및 예약 작업 지속성 확립 → 내부 서버 서비스·방화벽 정찰)를 공식 퍼플팀 카탈로그(Red Canary Atomic Red Team)와 시나리오 맞춤 로컬 훅(hook)의 조합으로 2대 동시 가동 VM에서 100% 실제 실행·채증한 사건입니다.",
   "cves": [],
   "poc_sources": [
     {
@@ -13,33 +13,33 @@
     },
     {
       "source": "Red Canary Atomic Red Team",
-      "ref_id": "T1547.001 #1 · T1053.005 #2",
-      "title": "Registry Run Key Persistence (HKCU Run) & Scheduled Task Creation via schtasks.exe",
+      "ref_id": "T1547.001 #12",
+      "title": "HKCU Policy Settings Explorer Run Key Persistence (Parameterized Value Name)",
       "url": "https://github.com/redcanaryco/atomic-red-team/tree/master/atomics/T1547.001",
-      "how_used_in_case": "Act 3에서 ir01-wkstn01에 reg.exe 기반 Run 키 지속성(C:\\Windows\\System32\\config\\DEFAULT의 HKU\\.DEFAULT\\...\\Run\\Atomic Red Team -> finance_sync_worker.ps1)과 schtasks.exe /Create 시도를 실제 실행하여 레지스트리 하이브·Sysmon EventCode=13·Prefetch 흔적을 남겼습니다."
+      "how_used_in_case": "Act 3a에서 테스트 더미 문자열 없이 시나리오 이름(FinanceSyncAgent)과 payload 파라미터를 주입해 Policies\\Explorer\\Run 지속성 등록 시도를 실행했으며, 상위 Policies 키 부재로 실패 후 Act 3b 예약 작업(FinanceLedgerSync)으로 폴백하는 실전 흐름을 구성했습니다."
     },
     {
       "source": "Red Canary Atomic Red Team",
       "ref_id": "T1007 #2 · T1016 #2",
       "title": "System Service Discovery (net start) & Windows Firewall Rules Discovery (netsh advfirewall)",
       "url": "https://github.com/redcanaryco/atomic-red-team/tree/master/atomics/T1016",
-      "how_used_in_case": "Act 4에서 내부 정산 서버 ir01-srvfile01(winserver2022-b)에 실제 실행하여 다중 호스트 침해 범위(Scope) 확장 흔적을 서버 EVTX/Sysmon에 기록했습니다."
+      "how_used_in_case": "Act 4에서 내부 정산 서버 ir01-srvfile01(winserver2022-b)에 C:\\ProgramData\\svc_inventory.txt 출력 인자를 지정해 실행하여 다중 호스트 침해 범위(Scope) 확장 흔적을 서버 EVTX/Sysmon에 기록했습니다."
     }
   ],
   "threat_reports": [
     {
       "publisher": "MITRE ATT&CK Enterprise",
-      "title": "Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder (T1547.001) & Scheduled Task (T1053.005)",
-      "url": "https://attack.mitre.org/techniques/T1547/001/",
+      "title": "Scheduled Task/Job: Scheduled Task (T1053.005) & Boot or Logon Autostart Execution (T1547.001)",
+      "url": "https://attack.mitre.org/techniques/T1053/005/",
       "published_date": "2024-10-31",
-      "relevant_ttps": "비대화형 SYSTEM/서비스 컨텍스트에서 reg add HKCU\\...\\Run 실행 시 일반 사용자 NTUSER.DAT가 아닌 HKU\\.DEFAULT(config\\DEFAULT) 하이브에 지속성이 기록되는 실무 포렌식 패턴"
+      "relevant_ttps": "레지스트리 정책 Run 키 등록 실패 시 schtasks.exe /Create로 C:\\Windows\\System32\\Tasks XML 예약 작업을 생성해 일일 지속성을 확립하고 Sysmon EventCode=1/11 및 Tasks XML로 교차 검증하는 패턴"
     },
     {
       "publisher": "NIST SP 800-86 / IETF RFC 3227",
       "title": "Guidelines for Evidence Collection and Archiving (Order of Volatility)",
       "url": "https://datatracker.ietf.org/doc/html/rfc3227",
       "published_date": "2002-02-01",
-      "relevant_ttps": "휘발성 메모리(IR01_ir01-wkstn01.dmp)와 네트워크 트래픽(IR01_vmnet8_capture.pcap)을 비휘발성 디스크 트리아지(KAPE)보다 우선 확보하여 상주 프로세스(PID 5360)와 전송 페이로드(q4_payroll_pkg.zip)를 무손실 입증"
+      "relevant_ttps": "휘발성 메모리(IR01_ir01-wkstn01.dmp)와 네트워크 트래픽(IR01_vmnet8_capture.pcap)을 비휘발성 디스크 트리아지(KAPE)보다 우선 확보하여 상주 프로세스(PID 6080)와 전송 페이로드(q4_payroll_pkg.zip)를 무손실 입증"
     },
     {
       "publisher": "MITRE ATT&CK Enterprise",
@@ -52,10 +52,10 @@
   "lab_adaptation": {
     "headers": ["구분", "실제 기업 침해사고 패턴", "IR-01 랩 토폴로지 구현 (100% 실제 실행)"],
     "rows": [
-      ["네트워크 토폴로지", "업무 단말(Win10)과 내부 정산/파일 서버(WinServer)가 동일 내부망에서 HTTP/SMB 통신", "VMware VMnet8(10.10.10.0/24)에서 ir01-wkstn01(10.10.10.36)과 ir01-srvfile01(10.10.10.37) 동시 가동"],
-      ["패킷 채증", "네트워크 탭 또는 서버 NIC 미러링으로 평문 내부 HTTP 유출 트래픽 확보", "서버 게스트 커널 pktmon.exe에 VMnet8 서브넷 필터 적용 → etl2pcap + editcap으로 1.74 MB 무손실 PCAP 확보"],
-      ["단말·서버 행위 재현", "정찰 → 기밀 원장 조회·압축·업로드 → 지속성 확보 → 내부 서버 정찰", "공식 Red Canary Atomic Red Team 오프라인 번들(Act 1·3·4) + 격리 내부망 HTTP 클라이언트(Act 2) 실제 실행"],
-      ["정상 노이즈 및 오탐 장치", "운영팀 변경 티켓, 정상 certutil 해시 확인, Defender Run 키, 초동 대응 KAPE 실행 흔적 혼재", "Stage 1 노이즈 엔진(office-worker + CHG-2026-4102) + OS 실제 Defender 이벤트 + 사후 KAPE 수집 흔적 자연 포함"]
+      ["네트워크 토폴로지", "업무 단말(Win10)과 내부 정산/파일 서버(WinServer)가 동일 내부망에서 HTTP 통신", "VMware VMnet8(10.10.10.0/24)에서 ir01-wkstn01(10.10.10.36)과 ir01-srvfile01(10.10.10.37) 동시 가동"],
+      ["패킷 채증", "네트워크 탭 또는 서버 NIC 미러링으로 평문 내부 HTTP 유출 트래픽 확보", "서버 게스트 커널 pktmon.exe에 VMnet8 서브넷 필터 적용 → etl2pcap + editcap으로 1.64 MB 무손실 PCAP 확보"],
+      ["단말·서버 행위 재현", "정찰 → 기밀 원장 조회·압축·업로드 → 지속성 확보(시도→예약 작업) → 내부 서버 정찰", "공식 Atomic Red Team 파라미터 실행(Act 1·3a·4) + 시나리오 맞춤 hook(Act 2·3b) 조합, 테스트 더미값 제거"],
+      ["정상 노이즈 및 오탐 장치", "운영팀 변경 티켓, 정상 certutil 해시 확인, 사후 대응 KAPE 실행 흔적 혼재", "Stage 1 노이즈 엔진(office-worker + CHG-2026-4102) + 사후 KAPE 수집 흔적 자연 포함"]
     ]
   }
 }

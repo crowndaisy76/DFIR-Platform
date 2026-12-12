@@ -271,8 +271,8 @@ windows:
   arch: x86_64
   kind: vmware_vm
   path: D:\DFIR-Platform\golden-images\IR-01\ir01-wkstn01\ir01-wkstn01.vmx
-  size_gb: 16.49355
-  size_bytes: 16493549693
+  size_gb: 17.327889
+  size_bytes: 17327888511
   guest_os: windows9-64
   ram_mib: 4096
   vcpus: 2
@@ -288,8 +288,8 @@ windows:
   arch: x86_64
   kind: vmware_vm
   path: D:\DFIR-Platform\golden-images\IR-01\ir01-srvfile01\ir01-srvfile01.vmx
-  size_gb: 15.527811
-  size_bytes: 15527811234
+  size_gb: 15.781894
+  size_bytes: 15781894306
   guest_os: windows2019srvNext-64
   ram_mib: 4096
   vcpus: 2

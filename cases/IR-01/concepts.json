@@ -1,7 +1,7 @@
 {
   "case_id": "IR-01",
   "title": "IR-01 핵심 DFIR 개념서",
-  "subtitle": "실전 다중 호스트(Win10 워크스테이션 + WinServer 내부 정산 포털) 침해사고에서 체득해야 할 다중 호스트 타임라인 상관분석, 시계 오차, 커널 pktmon 패킷 카빙, 레지스트리 트랜잭션 로그 반영(rla/RECmd), 실행 시도 vs 성공 구분, 그리고 정상 운영·채증 노이즈 배제 원리를 정리했습니다.",
+  "subtitle": "실전 다중 호스트(Win10 워크스테이션 + WinServer 내부 정산 포털) 침해사고에서 체득해야 할 다중 호스트 타임라인 상관분석, 시계 오차, 커널 pktmon 패킷 카빙, 지속성 시도 실패 vs 예약 작업 XML 확립 검증, 그리고 정상 운영·채증 노이즈 배제 원리를 정리했습니다.",
   "concepts": [
     {
       "id": "ir01-concept-multihost-pivot",
@@ -9,26 +9,26 @@
       "category": "다중 호스트 상관분석",
       "title": "다중 호스트 피벗(Pivot), 호스트명 매핑, 그리고 호스트 간 시계 오차(Clock Skew)",
       "summary": "2대 이상 호스트가 연루된 실전 침해사고에서는 네트워크 IP·포트와 HTTP 요청을 기점으로 단말(Sysmon EventCode=3/1)과 서버(access.log, 서버 EVTX)를 연결하며, 장비별 물리적 시계 오차를 고려해 타임라인을 해석해야 합니다.",
-      "why_in_this_case": "IR-01에서는 서버 접근 로그의 403/200/201 요청(10.10.10.36 -> 10.10.10.37:18080)을 출발점으로 워크스테이션(win10-22h2-base)의 정찰·스테이징·지속성까지 역추적한 뒤, 다시 서버(winserver2022-b)의 10:08Z 방화벽 정찰까지 확산 범위를 확정해야 합니다.",
+      "why_in_this_case": "IR-01에서는 서버 접근 로그의 403/200/201 요청(10.10.10.36 -> 10.10.10.37:18080)을 출발점으로 워크스테이션(win10-22h2-base)의 정찰·스테이징·지속성까지 역추적한 뒤, 다시 서버(winserver2022-b)의 11:45Z 서비스·방화벽 정찰까지 확산 범위를 확정해야 합니다.",
       "key_points": [
         {
           "label": "자산 라벨 vs OS ComputerName",
           "detail": "실무 자산관리(CMDB) 이름(ir01-wkstn01, ir01-srvfile01)과 Windows EVTX 내부 ComputerName(win10-22h2-base, winserver2022-b)이 서로 다른 경우가 흔합니다. 조사 초반에 IP·호스트명 매핑 표를 고정해 두어야 로그 누락을 방지합니다."
         },
         {
-          "label": "물리적 시계 오차(Clock Skew ~3.7초)",
-          "detail": "win10-22h2-base의 Sysmon EventCode=3(10:06:53Z) 및 스테이징 폴더 내 상주 스크립트 생성(10:07:01Z)과 winserver2022-b의 POST /drop/upload(10:07:05Z) 사이에 약 3~4초의 실제 OS 시계 차이가 존재합니다. 절대 초만으로 순서를 뒤집어 해석하지 말고 요청-응답 인과관계로 보정해야 합니다."
+          "label": "물리적 시계 오차(Clock Skew ~3초)",
+          "detail": "win10-22h2-base의 Sysmon EventCode=3(11:42:50Z) 및 스테이징 폴더 내 상주 스크립트 생성(11:42:57Z)과 winserver2022-b의 POST /drop/upload(11:43:01Z) 사이에 약 3초의 실제 OS 시계 차이가 존재합니다. 절대 초만으로 순서를 뒤집어 해석하지 말고 요청-응답 인과관계로 보정해야 합니다."
         },
         {
           "label": "단일 호스트 종결의 위험",
-          "detail": "워크스테이션만 보고 사건을 종결하면 10:08Z에 내부 서버(winserver2022-b)에서 실행된 서비스 목록 조회 및 방화벽 전체 규칙 조회 행위를 놓치게 됩니다. 통신 대상 서버의 EVTX/Sysmon까지 반드시 확인해야 합니다."
+          "detail": "워크스테이션만 보고 사건을 종결하면 11:45Z에 내부 서버(winserver2022-b)에서 실행된 서비스 목록 저장 및 방화벽 전체 규칙 조회 행위를 놓치게 됩니다. 통신 대상 서버의 EVTX/Sysmon까지 반드시 확인해야 합니다."
         }
       ],
       "comparison_table": {
         "headers": ["호스트 구분", "IP (VMnet8)", "Splunk EVTX host", "핵심 확보 아티팩트"],
         "rows": [
-          ["ir01-wkstn01 (Win10 22H2)", "10.10.10.36", "win10-22h2-base", "4.29 GB RAM 덤프, Prefetch 154종, config\\DEFAULT, EVTX 93종, LNK 4종"],
-          ["ir01-srvfile01 (WinServer 2022)", "10.10.10.37", "winserver2022-b (웹로그: ir01-srvfile01)", "1.74 MB 게스트 커널 PCAP, access.log, EVTX 92종 (서버 기본 설정상 Prefetch 비활성)"]
+          ["ir01-wkstn01 (Win10 22H2)", "10.10.10.36", "win10-22h2-base", "4.29 GB RAM 덤프, Prefetch 164종, Tasks XML, EVTX 96종, LNK 4종"],
+          ["ir01-srvfile01 (WinServer 2022)", "10.10.10.37", "winserver2022-b (웹로그: ir01-srvfile01)", "1.64 MB 게스트 커널 PCAP, access.log, EVTX 91종 (서버 기본 설정상 Prefetch 비활성)"]
         ]
       },
       "common_pitfall": "Windows Server 계열은 기본적으로 Prefetch가 비활성화(0개)되어 있습니다. 서버 KAPE에 .pf 파일이 없는 것은 정상이며, 서버 분석은 EVTX/Sysmon, 웹 접근 로그, PCAP 중심으로 교차 검증해야 합니다.",
@@ -48,7 +48,7 @@
         },
         {
           "label": "요청 본문 vs 응답 본문 구분",
-          "detail": "tshark --export-objects http는 POST 요청 본문(418B ZIP, 매직 바이트 50 4B 03 04)과 서버의 201 JSON 응답(31B)을 모두 저장하므로, 크기와 파일 시그니처(HxD)로 실제 전송 아카이브를 구분해야 합니다."
+          "detail": "tshark --export-objects http는 POST 요청 본문(실제 ZIP, 매직 바이트 50 4B 03 04)과 서버의 201 JSON 응답(31B)을 모두 저장하므로, 크기와 파일 시그니처(HxD)로 실제 전송 아카이브를 구분해야 합니다."
         },
         {
           "label": "유출 범위(Impact Scope) 정량화",
@@ -73,36 +73,36 @@
       "exam_or_field_tip": "단말의 GET 응답 SHA-256과 업로드 ZIP 내부 파일의 SHA-256 일치(f5929a4f...)는 '조회한 원본 기밀 파일을 가공 없이 그대로 반출했다'는 결정적 법적 증거가 됩니다."
     },
     {
-      "id": "ir01-concept-reg-txlog-and-attempt",
+      "id": "ir01-concept-persistence-fallback",
       "step_ref": "Q5 · Q6 · Q7",
-      "category": "레지스트리 · 실행 vs 시도",
-      "title": "레지스트리 트랜잭션 로그(.LOG1/.LOG2) 반영, config\\DEFAULT, 그리고 '시도' vs '성공' 구분",
-      "summary": "라이브 시스템에서 KAPE로 수집한 레지스트리 하이브는 아직 커밋되지 않은 변경 사항이 .LOG1/.LOG2 트랜잭션 로그에 남아 있을 수 있으므로 반드시 rla 또는 RECmd(--nl false)로 반영해야 하며, 명령 실행 기록(Sysmon EC=1)만으로 지속성 성공을 단정해서는 안 됩니다.",
-      "why_in_this_case": "Act 3에서 reg.exe Run 키 등록은 config\\DEFAULT에 실제로 기록되어 Volatility 3의 상주 PowerShell 프로세스와 연결된 반면, 직후 실행된 schtasks.exe /Create /TN spawn은 인자 따옴표 구문 오류로 디스크 Tasks XML이 생성되지 않은 '시도'에 그쳤습니다.",
+      "category": "지속성 · 시도 vs 확립",
+      "title": "레지스트리 지속성 시도 실패 vs 예약 작업 XML 확립 교차 검증과 메모리 삼각 검증",
+      "summary": "명령 실행 기록(Sysmon EventCode=1, PowerShell 4104)만으로 지속성 성공을 단정해서는 안 되며, 실제 레지스트리 하이브(RECmd)와 디스크 예약 작업 XML(C:\\Windows\\System32\\Tasks), 휘발성 메모리(Volatility 3)를 반드시 교차 검증해야 합니다.",
+      "why_in_this_case": "공격자가 11:43:43Z에 Policies\\Explorer\\Run 레지스트리 등록을 먼저 시도했으나 상위 Policies 키 부재로 하이브에 기록되지 못했고, 28초 뒤인 11:44:11Z에 schtasks.exe로 일일 예약 작업 XML을 디스크에 정상 생성하여 지속성을 확립했습니다.",
       "key_points": [
         {
-          "label": "Dirty Hive와 트랜잭션 로그 재생",
-          "detail": "Windows는 레지스트리 쓰기 성능을 위해 최신 변경분을 먼저 DEFAULT.LOG1/DEFAULT.LOG2에 기록합니다. 트랜잭션 로그를 무시하고 기본 하이브만 열면 사건 직전 등록된 Run 키가 보이지 않을 수 있으므로 RegistryExplorer(자동 반영), rla.exe, 또는 RECmd.exe(--nl false)를 사용해야 합니다."
+          "label": "시도(Attempted)와 확립(Established)의 포렌식 구분",
+          "detail": "PowerShell 4104와 Sysmon EventCode=1에는 Policies\\Explorer\\Run 등록 명령이 보이지만, Sysmon EventCode=13과 RECmd(--nl false)로 DEFAULT·NTUSER.DAT 하이브를 확인하면 실제로는 기록되지 않았음이 확인됩니다."
         },
         {
-          "label": "실행 시도(Sysmon EC=1 / Prefetch) vs 실제 지속성 생성",
-          "detail": "Sysmon EventCode=1(Rec=1647)과 SCHTASKS.EXE-8B6144A9.pf는 schtasks.exe /Create 명령이 실행되었음을 증명하지만, C:\\Windows\\System32\\Tasks 및 Security 4698/TaskScheduler 106을 교차 확인하면 실제로는 태스크가 등록되지 않았음을 정확히 가려낼 수 있습니다."
+          "label": "예약 작업(Scheduled Task) 3중 입증",
+          "detail": "1) Sysmon EventCode=1(schtasks.exe /Create), 2) Sysmon EventCode=11(svchost.exe가 C:\\Windows\\System32\\Tasks\\ 하위에 XML 생성), 3) KAPE에서 추출한 실제 UTF-16 Task XML의 <URI>·<StartBoundary>·<Command>·<Arguments>가 모두 일치할 때 지속성 확립이 증명됩니다."
         },
         {
-          "label": "메모리 포렌식(Volatility 3)과의 삼각 검증",
-          "detail": "레지스트리 config\\DEFAULT의 Value Data(상주 워커 스크립트 경로), Sysmon EventCode=1/11/13, 그리고 Volatility 3 windows.cmdline의 상주 프로세스 PID가 모두 동일한 경로와 인자를 가리킴으로써 활성 침해가 확정됩니다."
+          "label": "메모리 포렌식(Volatility 3)과의 연결",
+          "detail": "Task XML의 <Arguments>에 적힌 스크립트 경로가 Volatility 3 windows.cmdline과 windows.pstree에서 실제 상주 실행 중인 powershell.exe 프로세스 PID로 확인됨으로써 활성 침해가 확정됩니다."
         }
       ],
-      "common_pitfall": "Splunk에서 `schtasks.exe /Create` 명령줄만 보고 '예약 작업 spawn이 생성되었다'고 보고서에 쓰면 사실과 다릅니다. 반드시 TaskScheduler/Security 이벤트(4698/106)와 Tasks 디렉터리 XML까지 교차 확인해 '시도(Attempted)'와 '생성 완료(Established)'를 구분해 기술해야 합니다.",
-      "exam_or_field_tip": "RECmd.exe를 실행할 때 `--nl false`(트랜잭션 로그 자동 재생) 옵션을 주거나 rla.exe로 깨끗한 하이브를 먼저 재생성하는 것이 실무·자격증 공통 모범 절차입니다."
+      "common_pitfall": "PowerShell 4104 스크립트 블록 로그만 보고 'Policies\\Explorer\\Run 키가 등록되었다'고 보고서에 쓰면 오판입니다. 반드시 하이브 파일(RECmd/RegistryExplorer)과 Sysmon EventCode=13으로 실제 반영 여부를 확인하세요.",
+      "exam_or_field_tip": "제거(Eradication) 단계에서는 디스크의 Task XML과 상주 PID를 모두 제거해야 하며, `schtasks /Delete /TN <작업명> /F` 또는 라이브 골든 VM의 Autoruns64로 잔존 여부를 재확인합니다."
     },
     {
       "id": "ir01-concept-noise-and-autoextract",
       "step_ref": "Q2 · DET-01~03",
       "category": "오탐 통제 · Splunk 실무",
-      "title": "정상 LOLBIN(certutil)·백신 이벤트·사후 대응 KAPE 흔적 배제와 Splunk JSON 자동 추출",
-      "summary": "실제 운영 환경의 EVTX(7만 건 이상)에는 정상 업무의 certutil.exe, 백신(MsMpEng.exe)의 Run 키 이벤트, 그리고 대응팀의 KAPE 수집 흔적이 모두 섞여 있으므로 시간 구간·프로세스·인자 조합으로 정밀하게 배제해야 합니다.",
-      "why_in_this_case": "IR-01의 Splunk case_ir_01(70,418건)은 실제 OS가 생성한 로그이므로, 조건을 느슨하게 작성하면 CHG-2026-4102의 certutil.exe, MsMpEng.exe WindowsDefender Run 키, 또는 10:11Z대 KAPE 수집 로그가 오탐으로 쏟아집니다.",
+      "title": "정상 LOLBIN(certutil)·사후 대응 KAPE 흔적 배제와 Splunk JSON 자동 추출",
+      "summary": "실제 운영 환경의 EVTX(4만 건 이상)에는 정상 업무의 certutil.exe와 대응팀의 KAPE 수집 흔적이 함께 섞여 있으므로 시간 구간·프로세스·인자 조합으로 정밀하게 배제해야 합니다.",
+      "why_in_this_case": "IR-01의 Splunk case_ir_01(41,281건)은 실제 OS가 생성한 로그이므로, 조건을 느슨하게 작성하면 CHG-2026-4102의 certutil.exe나 11:48Z대 대응팀 KAPE 수집 로그가 오탐으로 포함됩니다.",
       "key_points": [
         {
           "label": "LOLBIN 오탐(certutil.exe) 구분",
@@ -110,15 +110,15 @@
         },
         {
           "label": "대응팀 채증 아티팩트(Observer Effect) 구분",
-          "detail": "라이브 시스템에서 KAPE를 실행하면 EVTX 끝부분(10:11:37Z)과 Prefetch(KAPE.EXE-4B629C10.pf)에 수집 도구의 흔적이 자연스럽게 남습니다. RAM 채증 시각(10:08:34Z)과 대응 타임라인을 기준으로 공격자 행위와 분리해야 합니다(동결된 골든 VM은 _dfir_pre_triage 복원으로 KAPE 흔적이 제거됨)."
+          "detail": "라이브 시스템에서 KAPE를 실행하면 EVTX 끝부분(11:48:11Z)과 Prefetch(KAPE.EXE-4B629C10.pf)에 수집 도구의 흔적이 자연스럽게 남습니다. RAM 채증 시각(11:45:36Z)과 대응 타임라인을 기준으로 공격자 행위와 분리해야 합니다(동결된 골든 VM은 _dfir_pre_triage 복원으로 KAPE 흔적이 제거됨)."
         },
         {
-          "label": "Splunk HEC JSON 자동 추출과 spath 중복 주의",
-          "detail": "case_ir_01의 sourcetype(ir01:sysmon, ir01:evtx, ir01:apache_access)은 HEC JSON 자동 추출이 적용되어 있어 `| spath` 없이 EventCode·Image·TimeCreated를 바로 검색할 수 있습니다. `| spath`를 추가로 붙이면 동일 필드가 2중 배열(multivalue)로 중복될 수 있습니다."
+          "label": "Splunk HEC JSON 자동 추출과 TimeCreated 고유 식별",
+          "detail": "case_ir_01의 sourcetype(ir01:sysmon, ir01:evtx, ir01:apache_access)은 HEC JSON 자동 추출이 적용되어 있어 `| spath` 없이 EventCode·Image·TimeCreated를 바로 검색할 수 있으며, 마이크로초 단위 TimeCreated가 이벤트별 고유 식별자 역할을 합니다."
         }
       ],
-      "common_pitfall": "EventCode=13으로 Run 키 지속성을 탐지할 때 `TargetObject=\"*CurrentVersion*Run*\"`만 조건으로 걸면 `MsMpEng.exe`의 정상 WindowsDefender 이벤트 3건이 오탐(FP)으로 걸립니다. `Image=\"*\\\\reg.exe\"` 또는 `Image!=\"*MsMpEng.exe\"`처럼 프로세스 맥락을 반드시 결합해야 합니다.",
-      "exam_or_field_tip": "고유 이벤트 식별자가 없는 실제 EVTX 기반 Splunk 인덱스에서는 마이크로초 단위 `TimeCreated` 필드가 이벤트별 고유 식별자 역할을 하므로 `table` 출력에 `TimeCreated`를 유지하면 정확한 감사 추적과 룰 검증이 가능합니다."
+      "common_pitfall": "탐지 룰에서 `sourcetype=\"ir01:apache_access\"` 전체를 잡으면 정상 `/healthz` 2건이 오탐으로 집계됩니다. 정상 헬스체크 경로와 비인가 User-Agent 조건을 함께 지정해야 오탐 0건을 달성할 수 있습니다.",
+      "exam_or_field_tip": "실무 탐지 엔지니어링에서는 공격자 프로세스 생성(EventCode=1)뿐 아니라 실제 시스템 변경(EventCode=11 Tasks XML 생성 등)까지 함께 탐지해 '시도'와 '성공'을 모두 가시화합니다."
     }
   ]
 }

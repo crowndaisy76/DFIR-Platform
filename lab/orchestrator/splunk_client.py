@@ -50,7 +50,7 @@ class Splunk:
         with warnings.catch_warnings():
             if not verify:
                 warnings.simplefilter("ignore", InsecureRequestWarning)
-            response = requests.request(method, url, verify=verify, timeout=(5, 90), allow_redirects=False, **kwargs)
+            response = requests.request(method, url, verify=verify, timeout=(15, 90), allow_redirects=False, **kwargs)
         if not 200 <= response.status_code < 300:
             response.close()
             raise PlatformError(f"{urlsplit(url).path}: HTTP {response.status_code}")

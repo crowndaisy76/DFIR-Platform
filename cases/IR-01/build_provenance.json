@@ -2,19 +2,19 @@
   "schema_version": 1,
   "pipeline_version": "1.0.0",
   "architecture": "multi-vm-topology-automated-v1",
-  "generated_at_utc": "2026-12-12T10:42:24Z",
+  "generated_at_utc": "2026-12-12T12:24:37Z",
   "case_id": "IR-01",
   "title": "재무 워크스테이션(ir01-wkstn01) 비인가 정찰·지속성 확보 및 내부 정산 서버(ir01-srvfile01) 기밀 원장 반출 사고",
   "acquisition_mode": "hybrid",
   "topology_file": "ir01_topology.yaml",
-  "topology_sha256": "6ea2b2a0d43cd5385d78b1df3ca2d00c2bf7c8e3c46760146a587856a5b5548e",
+  "topology_sha256": "94fd4e1e25aef168cc77b7fe3cf56f9ccce5dcec24956fdc41aa747d08659946",
   "time_window_utc": {
-    "earliest": "2026-12-12T09:58:14Z",
-    "latest": "2026-12-12T10:36:26Z"
+    "earliest": "2026-12-12T11:31:37Z",
+    "latest": "2026-12-12T12:19:06Z"
   },
   "stage2_window_utc": {
-    "start": "2026-12-12T10:05:15Z",
-    "end": "2026-12-12T10:08:26Z"
+    "start": "2026-12-12T11:41:27Z",
+    "end": "2026-12-12T11:45:29Z"
   },
   "nodes": [
     {
@@ -48,9 +48,9 @@
         ],
         "dry_run": false,
         "executed": true,
-        "generated_at_utc": "2026-12-12T10:05:00Z",
-        "started_at_utc": "2026-12-12T10:05:00Z",
-        "completed_at_utc": "2026-12-12T10:05:05Z",
+        "generated_at_utc": "2026-12-12T11:40:43Z",
+        "started_at_utc": "2026-12-12T11:40:43Z",
+        "completed_at_utc": "2026-12-12T11:41:04Z",
         "script_sha256": "302b8f32672111492f804d676e0b1f2b6137715a16a5e111dfd858332647fc22",
         "step_count": 8,
         "steps": [
@@ -161,9 +161,9 @@
         ],
         "dry_run": false,
         "executed": true,
-        "generated_at_utc": "2026-12-12T10:05:05Z",
-        "started_at_utc": "2026-12-12T10:05:05Z",
-        "completed_at_utc": "2026-12-12T10:05:12Z",
+        "generated_at_utc": "2026-12-12T11:41:04Z",
+        "started_at_utc": "2026-12-12T11:41:04Z",
+        "completed_at_utc": "2026-12-12T11:41:22Z",
         "script_sha256": "843e97ec84a8bebef1a1772903ec981239c0366b3ea731b72233b14beb7c3f4a",
         "step_count": 10,
         "steps": [
@@ -255,12 +255,12 @@
   "stage2_last_atomic_log": {
     "adapter": "atomic",
     "status": "completed",
-    "plan_id": "ir-01-step4-srv",
-    "plan_sha256": "6f83818afc0f1bb146be38c9ac711a4cc4509041fb81763743915aef40576a1b",
+    "plan_id": "ir-01-step5-srv",
+    "plan_sha256": "9ee4c8de0bb0441000045270b3da2eccabb03d8c36a29e808bde63138b488783",
     "os_family": "windows",
     "window_utc": {
-      "start": "2026-12-12T10:07:28Z",
-      "end": "2026-12-12T10:08:07Z"
+      "start": "2026-12-12T11:44:15Z",
+      "end": "2026-12-12T11:45:11Z"
     },
     "steps": [
       {
@@ -268,8 +268,8 @@
         "technique_id": "T1007",
         "test_number": 2,
         "label": "System Service Discovery (net start)",
-        "started_utc": "2026-12-12T10:07:52Z",
-        "ended_utc": "2026-12-12T10:08:04Z",
+        "started_utc": "2026-12-12T11:44:57Z",
+        "ended_utc": "2026-12-12T11:45:08Z",
         "status": "ok",
         "error": ""
       },
@@ -278,8 +278,8 @@
         "technique_id": "T1016",
         "test_number": 2,
         "label": "Windows Firewall Rules Discovery (netsh)",
-        "started_utc": "2026-12-12T10:08:06Z",
-        "ended_utc": "2026-12-12T10:08:10Z",
+        "started_utc": "2026-12-12T11:45:10Z",
+        "ended_utc": "2026-12-12T11:45:14Z",
         "status": "ok",
         "error": ""
       }
@@ -299,15 +299,15 @@
       "bundle_size_bytes": 506955
     }
   },
-  "atomic_execution_csv_tail": "\"Execution Time (UTC)\",\"Execution Time (Local)\",\"Technique\",\"Test Number\",\"Test Name\",\"Hostname\",\"IP Address\",\"Username\",\"GUID\",\"ProcessId\",\"ExitCode\"\n\"2026-12-12T10:07:53Z\",\"2026-12-12T10:07:53Z\",\"T1007\",\"2\",\"System Service Discovery - net.exe\",\"winserver2022-b\",\"10.10.10.37\",\"winserver2022-b\\dfiradmin\",\"5f864a3f-8ce9-45c0-812c-bdf7d8aeacc3\",\"2820\",\"0\"\n\"2026-12-12T10:08:06Z\",\"2026-12-12T10:08:06Z\",\"T1016\",\"2\",\"List Windows Firewall Rules\",\"winserver2022-b\",\"10.10.10.37\",\"winserver2022-b\\dfiradmin\",\"038263cb-00f4-4b0a-98ae-0696c67e1752\",\"5476\",\"0\"\n",
+  "atomic_execution_csv_tail": "\"Execution Time (UTC)\",\"Execution Time (Local)\",\"Technique\",\"Test Number\",\"Test Name\",\"Hostname\",\"IP Address\",\"Username\",\"GUID\",\"ProcessId\",\"ExitCode\"\n\"2026-12-12T11:44:58Z\",\"2026-12-12T11:44:58Z\",\"T1007\",\"2\",\"System Service Discovery - net.exe\",\"winserver2022-b\",\"10.10.10.37\",\"winserver2022-b\\dfiradmin\",\"5f864a3f-8ce9-45c0-812c-bdf7d8aeacc3\",\"4032\",\"0\"\n\"2026-12-12T11:45:11Z\",\"2026-12-12T11:45:11Z\",\"T1016\",\"2\",\"List Windows Firewall Rules\",\"winserver2022-b\",\"10.10.10.37\",\"winserver2022-b\\dfiradmin\",\"038263cb-00f4-4b0a-98ae-0696c67e1752\",\"3624\",\"0\"\n",
   "artifacts": [
     {
       "id": "ev-ir01-vmnet8-pcap",
       "type": "pcap",
       "filename": "IR01_vmnet8_capture.pcap",
-      "size_bytes": 1747163,
-      "md5": "64d417d9f523777c4e7496f567b6fb0d",
-      "sha256": "a0c0e9c6e8ded7807af1d2c44c04f0aca996946e68ed0a23b5af59da1ed710c3",
+      "size_bytes": 1644917,
+      "md5": "8ad9b18393a526fac9b8c05adeefc61c",
+      "sha256": "77de3dbde0906641a89c94cd990b406f25c4b84c41d4a8f4399d9c887c8ee755",
       "host": "ir01-srvfile01"
     },
     {
@@ -315,26 +315,26 @@
       "type": "memory_dump",
       "filename": "IR01_ir01-wkstn01.dmp",
       "size_bytes": 4294975488,
-      "md5": "f1663e8f638c6180e3c8b63697c5bb3a",
-      "sha256": "e2fc17e98a81e773479552eb17860db34b2c9b47b26aa1be6243ee3aca57ff2d",
+      "md5": "5654cd263fb47b51120071c7d7d4e817",
+      "sha256": "1b83f22fd67507f6bd14004ae51a59b18a9bf3536079fea387a50c2c49a9b86f",
       "host": "ir01-wkstn01"
     },
     {
       "id": "ev-ir01-wkstn01-kape",
       "type": "kape_triage",
       "filename": "IR-01_ir01-wkstn01_kape.zip",
-      "size_bytes": 25508882,
-      "md5": "3f9d23feb82171382093a28fc79e86bb",
-      "sha256": "6975c5825231cd3010243c3a375721ede77fe4bea45232e98bd2d5611304d9c2",
+      "size_bytes": 22960683,
+      "md5": "2b32022f4319c63583eafd82b02f1a19",
+      "sha256": "b195fa440b4752c68ed361a255547b743f4294403a52398b206445dddaee6a46",
       "host": "ir01-wkstn01"
     },
     {
       "id": "ev-ir01-srvfile01-kape",
       "type": "kape_triage",
       "filename": "IR-01_ir01-srvfile01_kape.zip",
-      "size_bytes": 22158385,
-      "md5": "a31410855d41ea93ef2778c9b03fd341",
-      "sha256": "b79995b27a21fa79ae83dfd04a77ee1d48f36ebd85ceddb8e500977387981f19",
+      "size_bytes": 20795447,
+      "md5": "d263ae616719e8ed56a2de62cfb432ae",
+      "sha256": "283ea2b9f2f6b8cff034a3b184bf1098cf1e72cd68ec056aff4c101fe4db4cc5",
       "host": "ir01-srvfile01"
     },
     {
@@ -342,8 +342,8 @@
       "type": "misc",
       "filename": "IR01_srvfile01_access.log",
       "size_bytes": 669,
-      "md5": "23d6a10eae3c2822814aa354bfe7641c",
-      "sha256": "501660c5c0e4ea8a530287d1468cdd1e58f1ee2a6197b4c99dea49d4962cc24a",
+      "md5": "014f0e00cee6c2a8a603dceb3727d6bb",
+      "sha256": "5ceddd004484ef57baccd73dcae4769b3da3f4e24911be5d2452b032a6c80780",
       "host": "ir01-srvfile01"
     }
   ],
@@ -374,24 +374,24 @@
   "splunk_ingest": {
     "index": "case_ir_01",
     "sources_ingested": 3,
-    "total_events": 70418,
+    "total_events": 41281,
     "by_source": [
       {
         "source": "C:\\dfir-hot\\staging\\IR-01\\IR-01_ir01-wkstn01_kape.zip",
         "source_type": "kape_zip",
-        "total_events": 50189,
+        "total_events": 21879,
         "by_sourcetype": {
-          "ir01:evtx": 47988,
-          "ir01:sysmon": 2201
+          "ir01:evtx": 19568,
+          "ir01:sysmon": 2311
         }
       },
       {
         "source": "C:\\dfir-hot\\staging\\IR-01\\IR-01_ir01-srvfile01_kape.zip",
         "source_type": "kape_zip",
-        "total_events": 20224,
+        "total_events": 19397,
         "by_sourcetype": {
-          "ir01:evtx": 16809,
-          "ir01:sysmon": 3415
+          "ir01:evtx": 16700,
+          "ir01:sysmon": 2697
         }
       },
       {

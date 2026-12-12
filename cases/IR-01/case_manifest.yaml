@@ -45,32 +45,35 @@ evidence_artifacts:
 - id: ev-001
   type: pcap
   filename: IR01_vmnet8_capture.pcap
-  size_bytes: 1747163
-  md5: 64d417d9f523777c4e7496f567b6fb0d
-  sha256: a0c0e9c6e8ded7807af1d2c44c04f0aca996946e68ed0a23b5af59da1ed710c3
-  recommended_tools:
-  - Wireshark
-  - tshark
+  size_bytes: 1644917
+  md5: 8ad9b18393a526fac9b8c05adeefc61c
+  sha256: 77de3dbde0906641a89c94cd990b406f25c4b84c41d4a8f4399d9c887c8ee755
   storage:
     warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_vmnet8_capture.pcap
     gdrive_file_id: ''
+  recommended_tools:
+  - Wireshark
+  - tshark
 - id: ev-002
   type: memory_dump
   filename: IR01_ir01-wkstn01.dmp
   size_bytes: 4294975488
-  md5: f1663e8f638c6180e3c8b63697c5bb3a
-  sha256: e2fc17e98a81e773479552eb17860db34b2c9b47b26aa1be6243ee3aca57ff2d
-  recommended_tools:
-  - Volatility 3
+  md5: 5654cd263fb47b51120071c7d7d4e817
+  sha256: 1b83f22fd67507f6bd14004ae51a59b18a9bf3536079fea387a50c2c49a9b86f
   storage:
     warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_ir01-wkstn01.dmp
     gdrive_file_id: ''
+  recommended_tools:
+  - Volatility 3
 - id: ev-003
   type: kape_triage
   filename: IR-01_ir01-wkstn01_kape.zip
-  size_bytes: 25508882
-  md5: 3f9d23feb82171382093a28fc79e86bb
-  sha256: 6975c5825231cd3010243c3a375721ede77fe4bea45232e98bd2d5611304d9c2
+  size_bytes: 22960683
+  md5: 2b32022f4319c63583eafd82b02f1a19
+  sha256: b195fa440b4752c68ed361a255547b743f4294403a52398b206445dddaee6a46
+  storage:
+    warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR-01_ir01-wkstn01_kape.zip
+    gdrive_file_id: ''
   recommended_tools:
   - PECmd
   - LECmd
@@ -78,40 +81,37 @@ evidence_artifacts:
   - RegistryExplorer
   - rla
   - Hayabusa
-  storage:
-    warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR-01_ir01-wkstn01_kape.zip
-    gdrive_file_id: ''
 - id: ev-004
   type: kape_triage
   filename: IR-01_ir01-srvfile01_kape.zip
-  size_bytes: 22158385
-  md5: a31410855d41ea93ef2778c9b03fd341
-  sha256: b79995b27a21fa79ae83dfd04a77ee1d48f36ebd85ceddb8e500977387981f19
+  size_bytes: 20795447
+  md5: d263ae616719e8ed56a2de62cfb432ae
+  sha256: 283ea2b9f2f6b8cff034a3b184bf1098cf1e72cd68ec056aff4c101fe4db4cc5
+  storage:
+    warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR-01_ir01-srvfile01_kape.zip
+    gdrive_file_id: ''
   recommended_tools:
   - Hayabusa
   - RegistryExplorer
   - Splunk
-  storage:
-    warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR-01_ir01-srvfile01_kape.zip
-    gdrive_file_id: ''
 - id: ev-005
   type: misc
   filename: IR01_srvfile01_access.log
   size_bytes: 669
-  md5: 23d6a10eae3c2822814aa354bfe7641c
-  sha256: 501660c5c0e4ea8a530287d1468cdd1e58f1ee2a6197b4c99dea49d4962cc24a
-  recommended_tools:
-  - Splunk
-  - Wireshark
+  md5: 014f0e00cee6c2a8a603dceb3727d6bb
+  sha256: 5ceddd004484ef57baccd73dcae4769b3da3f4e24911be5d2452b032a6c80780
   storage:
     warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_srvfile01_access.log
     gdrive_file_id: ''
+  recommended_tools:
+  - Splunk
+  - Wireshark
 live_environment:
   splunk:
     index: case_ir_01
     time_range_utc:
-      earliest: '2026-12-12T09:58:14Z'
-      latest: '2026-12-12T10:36:26Z'
+      earliest: '2026-12-12T11:31:37Z'
+      latest: '2026-12-12T12:19:06Z'
   vm_instances:
   - name: ir01-wkstn01
     os: windows
@@ -125,7 +125,8 @@ live_environment:
       ram_mb: 4096
     access:
       protocol: rdp
-      credentials_hint: "로컬 계정 dfiradmin (비밀번호는 D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt의 win10-22h2-base 항목 참조)"
+      credentials_hint: 로컬 계정 dfiradmin (비밀번호는 D:\DFIR-Platform\base-templates\LOCAL_CREDENTIALS.txt의
+        win10-22h2-base 항목 참조)
     active_persistence: true
   - name: ir01-srvfile01
     os: windows
@@ -139,5 +140,6 @@ live_environment:
       ram_mb: 4096
     access:
       protocol: rdp
-      credentials_hint: "로컬 계정 dfiradmin (비밀번호는 D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt의 winserver2022-base 항목 참조)"
+      credentials_hint: 로컬 계정 dfiradmin (비밀번호는 D:\DFIR-Platform\base-templates\LOCAL_CREDENTIALS.txt의
+        winserver2022-base 항목 참조)
     active_persistence: false
