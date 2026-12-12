@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
@@ -25,6 +27,12 @@ class Stop(BaseModel):
 
 class Snapshot(BaseModel):
     name: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00-\x1f]+$")
+
+
+class AcquireMemory(BaseModel):
+    case_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+    os_family: Literal["windows", "linux"] = "windows"
+    verify_vol3: bool = False
 
 
 router.get("/templates", response_model=responses.Templates)(service.templates)
@@ -56,6 +64,16 @@ def suspend(instance_name: str) -> responses.VmAction:
 @router.post("/vms/{instance_name}/snapshot")
 def snapshot(instance_name: str, body: Snapshot) -> responses.VmAction:
     return service.vm_action("snapshot", instance_name, snapshot=body.name)
+
+
+@router.post("/vms/{instance_name}/acquire-memory")
+def acquire_memory(instance_name: str, body: AcquireMemory) -> responses.MemoryAcquisition:
+    return service.acquire_vm_memory(
+        instance_name,
+        case_id=body.case_id,
+        os_family=body.os_family,
+        verify_vol3=body.verify_vol3,
+    )
 
 
 @router.delete("/vms/{instance_name}")

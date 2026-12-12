@@ -21,6 +21,14 @@ properties:
       offline_evidence: {type: boolean}
       live_vm_instance: {type: boolean}
       live_splunk: {type: boolean}
+  acquisition_mode: {enum: [pre_acquired, live_acquisition, hybrid]}
+  live_acquisition_guide:
+    type: object
+    properties:
+      working_dir: {type: string}
+      collection_tools: {type: array, items: {type: string}}
+      recommended_steps: {type: array, items: {type: string}}
+      splunk_ingest_hint: {type: string}
   tools_used: &strings {type: array, items: {type: string}}
   mitre_attack:
     type: object

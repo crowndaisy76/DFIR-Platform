@@ -62,6 +62,20 @@ def item(items, item_id):
     raise HTTPException(404, "사건에서 요청한 항목을 찾을 수 없습니다.")
 
 
+def _acquisition_mode(manifest: dict) -> str:
+    explicit = manifest.get("acquisition_mode")
+    if explicit:
+        return explicit
+    modes = manifest.get("delivery_modes") or {}
+    offline = bool(modes.get("offline_evidence"))
+    live_vm = bool(modes.get("live_vm_instance"))
+    if offline and live_vm:
+        return "hybrid"
+    if live_vm and not offline:
+        return "live_acquisition"
+    return "pre_acquired"
+
+
 def list_cases():
     cases = []
     with db.connection() as conn:
@@ -73,7 +87,9 @@ def list_cases():
             passed = {r[0] for r in conn.execute("SELECT DISTINCT rule_id FROM detection_evals WHERE case_id=? AND passed",
                                                   (case_id,))}
             checkpoints, rules = truth["checkpoints"], truth.get("detection_rules", [])
-            cases.append(dict(**{k: manifest[k] for k in METADATA}, is_mockup=manifest["title"].startswith("[MOCKUP]"),
+            cases.append(dict(**{k: manifest[k] for k in METADATA},
+                              acquisition_mode=_acquisition_mode(manifest),
+                              is_mockup=manifest["title"].startswith("[MOCKUP]"),
                               based_on_real_world=bool(manifest.get("based_on_real_world", False)),
                               public_cves=list(manifest.get("public_cves", [])),
                               target_oses=sorted({vm["os"] for vm in environment.get("vm_instances", [])}),
@@ -167,7 +183,8 @@ def get_case_detail(case_id: str, preview_provenance: bool = False):
         unlocked=case_solved or preview_provenance,
         preview=(not case_solved and preview_provenance),
     )
-    return public(dict(manifest=manifest, is_mockup=manifest["title"].startswith("[MOCKUP]"), ticket_markdown=ticket,
+    resolved_manifest = {**manifest, "acquisition_mode": _acquisition_mode(manifest)}
+    return public(dict(manifest=resolved_manifest, is_mockup=manifest["title"].startswith("[MOCKUP]"), ticket_markdown=ticket,
                        walkthrough=walkthrough, concepts=concepts, provenance=provenance, checkpoints=checkpoints,
                        detection_challenges=challenges,
                        notes=note[0] if note else "",

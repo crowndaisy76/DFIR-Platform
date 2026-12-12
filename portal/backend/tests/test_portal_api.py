@@ -370,6 +370,132 @@ def test_vm_lifecycle_guard_and_logs(client, tmp_path, monkeypatch):
     assert client.delete(path + "/..%5Cbase").status_code == 400
 
 
+def test_acquisition_mode_inference_and_live_guide(client):
+    def add_case(cid, delivery_modes, extra=None):
+        cdir = cases.CASES_DIR / cid
+        cdir.mkdir()
+        manifest = dict(
+            case_id=cid,
+            title=f"Case {cid}",
+            track="enterprise-ir",
+            difficulty="intermediate",
+            status="ready",
+            created_at="2026-12-12",
+            tools_used=["KAPE", "Volatility 3"],
+            delivery_modes=delivery_modes,
+            mitre_attack=dict(tactics=[], techniques=[]),
+            evidence_artifacts=[],
+            **(extra or {}),
+        )
+        (cdir / "case_manifest.yaml").write_text(yaml.safe_dump(manifest, allow_unicode=True), encoding="utf-8")
+        truth = dict(case_id=cid, checkpoints=[], detection_rules=[], remediation_rubric={})
+        (cdir / "ground_truth.json").write_text(json.dumps(truth), encoding="utf-8")
+        (cdir / "ticket.md").write_text("# Ticket", encoding="utf-8")
+
+    guide = dict(
+        working_dir=r"C:\dfir-hot\active-analysis\TEST-LIVE-EXP",
+        collection_tools=["KAPE", "vmss2core", "Volatility 3"],
+        recommended_steps=["라이브 VM 접속", "KAPE 수집 및 RAM 채증"],
+        splunk_ingest_hint=r"python lab/orchestrator/ingest_logs.py --index case_live",
+    )
+    add_case("TEST-HYB", dict(offline_evidence=True, live_vm_instance=True, live_splunk=False))
+    add_case("TEST-LIVE-INF", dict(offline_evidence=False, live_vm_instance=True, live_splunk=False))
+    add_case(
+        "TEST-LIVE-EXP",
+        dict(offline_evidence=True, live_vm_instance=True, live_splunk=True),
+        extra=dict(acquisition_mode="live_acquisition", live_acquisition_guide=guide),
+    )
+
+    by_id = {c["case_id"]: c for c in ok(client.get("/api/cases"))["cases"]}
+    assert by_id["TEST-01"]["acquisition_mode"] == "pre_acquired"
+    assert by_id["TEST-HYB"]["acquisition_mode"] == "hybrid"
+    assert by_id["TEST-LIVE-INF"]["acquisition_mode"] == "live_acquisition"
+    assert by_id["TEST-LIVE-EXP"]["acquisition_mode"] == "live_acquisition"
+
+    assert ok(client.get("/api/cases/TEST-01"))["manifest"]["acquisition_mode"] == "pre_acquired"
+    assert ok(client.get("/api/cases/TEST-HYB"))["manifest"]["acquisition_mode"] == "hybrid"
+    assert ok(client.get("/api/cases/TEST-LIVE-INF"))["manifest"]["acquisition_mode"] == "live_acquisition"
+    detail = ok(client.get("/api/cases/TEST-LIVE-EXP"))
+    assert detail["manifest"]["acquisition_mode"] == "live_acquisition"
+    assert detail["manifest"]["live_acquisition_guide"] == guide
+
+
+def test_acquire_memory_endpoint_validation_and_contract(client, tmp_path, monkeypatch):
+    cfg = Config()
+    hot = tmp_path / "hot"
+    active = hot / "active_vms"
+    vm_dir = active / "test"
+    vm_dir.mkdir(parents=True)
+    vmx = vm_dir / "test.vmx"
+    vmx.write_text('memsize = "2048"\nguestos = "windows11-64"\n', encoding="utf-8")
+    cfg.storage["hot"]["root"] = str(hot)
+    cfg.storage["hot"]["active_vms"] = str(active)
+    monkeypatch.setattr(lab, "Config", lambda: cfg)
+
+    calls = []
+    vmrun_exe = cfg.tool("vmrun_exe", "vmrun", names=("vmrun.exe", "vmrun"))
+    conv_exe = cfg.tool("vmss2core_exe", "vmss2core", names=("vmss2core.exe", "vmss2core"))
+
+    def fake_memory(c, vmx_arg, case_id, *, os_family="windows", verify_vol3=False):
+        calls.append((vmx_arg, case_id, os_family, verify_vol3))
+        sys.audit(
+            "subprocess.Popen",
+            None,
+            subprocess.list2cmdline([str(vmrun_exe), "-T", "ws", "suspend", vmx_arg]),
+            None,
+            None,
+        )
+        flag = "-M" if os_family == "linux" else "-W8"
+        sys.audit(
+            "subprocess.Popen",
+            None,
+            subprocess.list2cmdline([str(conv_exe), flag, str(vm_dir / "test.vmss")]),
+            None,
+            None,
+        )
+        ext = ".core" if os_family == "linux" else ".dmp"
+        result = dict(
+            filename=str(hot / "staging" / case_id / ("test" + ext)),
+            vmss=str(vm_dir / "test.vmss"),
+            flags=[flag],
+            size_bytes=4096,
+            md5="0" * 32,
+            sha256="a" * 64,
+        )
+        if verify_vol3:
+            result["volatility_verified"] = True
+        return result
+
+    monkeypatch.setattr(lab.acquire, "memory", fake_memory)
+    endpoint = "/api/lab/vms/test/acquire-memory"
+
+    # Reject path traversal and malformed case_id via Pydantic validation (422).
+    assert client.post(endpoint, json={"case_id": "../bad"}).status_code == 422
+    assert client.post(endpoint, json={"case_id": "bad/case"}).status_code == 422
+    assert client.post(endpoint, json={"case_id": ""}).status_code == 422
+    assert not calls
+
+    # Reject path traversal on instance_name (400).
+    assert client.post("/api/lab/vms/..%5Cbad/acquire-memory", json={"case_id": "IR-01"}).status_code == 400
+    assert client.post("/api/lab/vms/missing/acquire-memory", json={"case_id": "IR-01"}).status_code == 400
+
+    # Default Windows acquisition without Volatility 3 verification.
+    win = ok(client.post(endpoint, json={"case_id": "IR-01"}))
+    assert calls[-1] == (str(vmx.resolve()), "IR-01", "windows", False)
+    assert win["instance_name"] == "test" and win["case_id"] == "IR-01"
+    assert win["filename"].endswith("test.dmp") and win["size_bytes"] == 4096
+    assert win["md5"] == "0" * 32 and win["sha256"] == "a" * 64
+    assert win["flags"] == ["-W8"] and win["volatility_verified"] is False
+    assert any(" -T ws suspend " in line for line in win["command_log"])
+    assert any("vmss2core" in line.lower() and " -W8 " in line for line in win["command_log"])
+
+    # Linux acquisition with Volatility 3 verification enabled.
+    lin = ok(client.post(endpoint, json={"case_id": "IR-02", "os_family": "linux", "verify_vol3": True}))
+    assert calls[-1] == (str(vmx.resolve()), "IR-02", "linux", True)
+    assert lin["filename"].endswith("test.core")
+    assert lin["flags"] == ["-M"] and lin["volatility_verified"] is True
+
+
 def test_static_fallback_cors_and_local_mutations(client, tmp_path, monkeypatch):
     dist = tmp_path / "dist"
     dist.mkdir()

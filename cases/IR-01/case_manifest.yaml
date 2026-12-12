@@ -11,6 +11,21 @@ delivery_modes:
   offline_evidence: true
   live_vm_instance: true
   live_splunk: true
+acquisition_mode: live_acquisition
+live_acquisition_guide:
+  working_dir: "C:\\dfir-hot\\active-analysis\\IR-01"
+  collection_tools:
+    - KAPE
+    - FTK Imager
+    - vmss2core
+    - Volatility 3
+    - Wireshark / tshark
+  recommended_steps:
+    - "우측 VM 인스턴스 패널에서 ir01-srvfile01 Linked Clone을 생성·시작한 뒤 VMware 콘솔 또는 RDP로 접속합니다."
+    - "라이브 VM 내부에서 KAPE 또는 FTK Imager로 주요 Windows 아티팩트($MFT, EVTX, Prefetch, Registry)를 C:\\dfir-hot\\active-analysis\\IR-01에 수집합니다."
+    - "우측 VM 패널의 'RAM 채증' 버튼(또는 vmss2core)으로 휘발성 메모리 덤프(.dmp)를 C:\\dfir-hot\\staging\\IR-01에 확보하고 MD5/SHA-256 해시를 기록합니다."
+    - "수집한 EVTX·Sysmon·웹 로그를 필요 시 ingest_logs.py로 Splunk(case_ir_01)에 적재하고, Volatility 3·Wireshark와 교차 분석합니다."
+  splunk_ingest_hint: "python lab/orchestrator/ingest_logs.py --index case_ir_01 --source C:\\dfir-hot\\active-analysis\\IR-01 --create-index"
 tools_used:
   - Splunk (SPL)
   - Wireshark / tshark

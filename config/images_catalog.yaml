@@ -195,7 +195,7 @@ windows:
   guest_os: windows9-64
   ram_mib: 4096
   vcpus: 2
-  base_snapshot: clean-unmonitored
+  base_snapshot: clean-monitored
   snapshot_names:
   - clean-unmonitored
   - clean-monitored
@@ -215,7 +215,7 @@ windows:
   guest_os: windows2019srvNext-64
   ram_mib: 4096
   vcpus: 2
-  base_snapshot: clean-unmonitored
+  base_snapshot: clean-monitored
   snapshot_names:
   - clean-unmonitored
   - clean-monitored
@@ -235,7 +235,7 @@ windows:
   guest_os: windows11-64
   ram_mib: 4096
   vcpus: 2
-  base_snapshot: clean-unmonitored
+  base_snapshot: clean-monitored
   snapshot_names:
   - clean-unmonitored
   - clean-monitored

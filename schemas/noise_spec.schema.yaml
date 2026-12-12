@@ -1,0 +1,185 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "https://dfir-platform.local/schemas/noise_spec.schema.yaml"
+title: "DFIR Platform Scenario Persona Noise Spec"
+description: >-
+  Strict declarative schema for benign corporate baseline activity injected into
+  isolated lab VMs before human-in-the-loop incident simulation. Designed both for
+  deterministic operator authoring and for future AI Structured Outputs + validation-loop
+  learning experiments. Rejects arbitrary shell commands and unsafe filesystem targets.
+type: object
+additionalProperties: false
+required:
+  - scenario_id
+  - os_family
+  - persona
+properties:
+  scenario_id:
+    type: string
+    pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{1,63}$"
+    description: "Unique identifier linking the baseline noise plan to a case or template."
+  os_family:
+    type: string
+    enum: ["windows", "linux"]
+  persona:
+    type: object
+    additionalProperties: false
+    required: ["name", "department", "role", "username", "hostname", "work_hours_utc"]
+    properties:
+      name:
+        type: string
+        minLength: 1
+        maxLength: 80
+      department:
+        type: string
+        minLength: 1
+        maxLength: 80
+      role:
+        type: string
+        minLength: 1
+        maxLength: 80
+      username:
+        type: string
+        pattern: "^[A-Za-z0-9_.-]{1,32}$"
+      hostname:
+        type: string
+        pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$"
+      work_hours_utc:
+        type: string
+        minLength: 1
+        maxLength: 40
+  approved_change_tickets:
+    type: array
+    maxItems: 20
+    description: >-
+      Authorized corporate maintenance / red-herring tickets documented in the baseline
+      manifest so analysts distinguish legitimate routine tasks from unauthorized activity.
+    items:
+      type: object
+      additionalProperties: false
+      required: ["ticket_id", "summary", "schedule_utc", "actor"]
+      properties:
+        ticket_id:
+          type: string
+          pattern: "^[A-Za-z0-9_.-]{2,32}$"
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 240
+        schedule_utc:
+          type: string
+          maxLength: 80
+        actor:
+          type: string
+          maxLength: 64
+  documents:
+    type: array
+    maxItems: 30
+    items:
+      type: object
+      additionalProperties: false
+      required: ["dir", "filename", "content_lines"]
+      properties:
+        dir:
+          type: string
+          minLength: 1
+          maxLength: 200
+        filename:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._ -]{0,80}\\.(txt|csv|md|log|json|ini|cfg)$"
+        content_lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 240
+  shortcuts:
+    type: array
+    maxItems: 15
+    description: "Windows-only benign .lnk shortcuts referencing allowlisted document targets."
+    items:
+      type: object
+      additionalProperties: false
+      required: ["name", "target"]
+      properties:
+        dir:
+          type: string
+          maxLength: 200
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        target:
+          type: string
+          minLength: 1
+          maxLength: 240
+        arguments:
+          type: string
+          maxLength: 120
+  archive_jobs:
+    type: array
+    maxItems: 10
+    description: "Authorized routine backup archive operations (Compress-Archive on Windows, tar/zip on Linux)."
+    items:
+      type: object
+      additionalProperties: false
+      required: ["source_dir", "dest_zip"]
+      properties:
+        source_dir:
+          type: string
+          minLength: 1
+          maxLength: 200
+        dest_zip:
+          type: string
+          minLength: 1
+          maxLength: 240
+          pattern: "\\.(zip|tar\\.gz|tgz)$"
+  web_requests:
+    type: array
+    maxItems: 20
+    items:
+      type: object
+      additionalProperties: false
+      required: ["url"]
+      properties:
+        url:
+          type: string
+          format: uri
+          pattern: "^https?://"
+        user_agent:
+          type: string
+          maxLength: 120
+        repeat:
+          type: integer
+          minimum: 1
+          maximum: 5
+  syslog_messages:
+    type: array
+    maxItems: 25
+    description: "Linux-only benign logger entries."
+    items:
+      type: object
+      additionalProperties: false
+      required: ["tag", "message"]
+      properties:
+        tag:
+          type: string
+          pattern: "^[A-Za-z0-9_.-]{1,32}$"
+        message:
+          type: string
+          minLength: 1
+          maxLength: 240
+  diagnostics:
+    type: array
+    maxItems: 10
+    items:
+      type: string
+      enum:
+        - whoami
+        - ipconfig
+        - certutil_hash
+        - get_service
+        - disk_health
+        - uname
+        - df
+        - ps_summary

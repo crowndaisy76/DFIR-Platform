@@ -1,11 +1,20 @@
 import { useCallback, useRef, useState } from "react"
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, ExternalLink, RotateCcw, Search,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  HardDrive,
+  RotateCcw,
+  Search,
 } from "lucide-react"
 import Markdown, { RuleType } from "markdown-to-jsx"
 import { api } from "../api/client"
 import { useResource } from "../api/hooks"
-import type { Artifact, CaseDetail, CaseSummary, Modes } from "../types/api"
+import type { AcquisitionMode, Artifact, CaseDetail, CaseSummary, Modes } from "../types/api"
 import {
   Badge,
   bytes,
@@ -34,6 +43,16 @@ const modeLabels: [keyof Modes, string][] = [
   ["live_vm_instance", "Live VM"],
   ["live_splunk", "Splunk"],
 ]
+const acquisitionMeta: Record<AcquisitionMode, { label: string; tone: string }> = {
+  live_acquisition: { label: "라이브 직접 채증", tone: "live" },
+  pre_acquired: { label: "사전 채증", tone: "" },
+  hybrid: { label: "하이브리드", tone: "tag" },
+}
+function AcquisitionBadge({ mode }: { mode?: AcquisitionMode }) {
+  if (!mode) return null
+  const info = acquisitionMeta[mode]
+  return info ? <Badge tone={info.tone}>{info.label}</Badge> : null
+}
 const trackName = (s: string) =>
   ({ "enterprise-ir": "Enterprise IR", "digital-forensics": "Digital Forensics" })[s] ?? s
 function ModesList({ modes }: { modes: Modes }) {
@@ -63,12 +82,21 @@ function completion(c: CaseSummary) {
 const caseHref = (id: string) => "#/cases/" + encodeURIComponent(id)
 const nvdHref = (cve: string) => "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(cve)
 const levelOrder: Record<string, number> = { beginner: 1, intermediate: 2, advanced: 3 }
-const quickFilters = ["전체", "입문용 (초급)", "Live VM 포함", "Splunk SIEM 포함", "MOCKUP"] as const
+const quickFilters = [
+  "전체",
+  "입문용 (초급)",
+  "라이브 직접 채증",
+  "Live VM 포함",
+  "Splunk SIEM 포함",
+  "MOCKUP",
+] as const
 type QuickFilter = (typeof quickFilters)[number]
 function matchesQuick(c: CaseSummary, filter: QuickFilter) {
   switch (filter) {
     case "입문용 (초급)":
       return c.difficulty === "beginner"
+    case "라이브 직접 채증":
+      return c.acquisition_mode === "live_acquisition"
     case "Live VM 포함":
       return c.delivery_modes.live_vm_instance
     case "Splunk SIEM 포함":
@@ -135,6 +163,7 @@ function ChallengeTable({ cases }: { cases: CaseSummary[] }) {
                       </a>
                       <div className="case-byline">
                         <code>{c.case_id}</code>
+                        <AcquisitionBadge mode={c.acquisition_mode} />
                         {c.is_mockup && <Badge tone="warn">MOCKUP</Badge>}
                         {c.based_on_real_world && <Badge tone="good">실제 PoC 기반</Badge>}
                         {c.public_cves?.map((cve) => (
@@ -549,6 +578,7 @@ export function Workspace({ id }: { id: string }) {
             <div className="tags">
               <GrowthBadge difficulty={c.manifest.difficulty} />
               <code className="case-id">{id}</code>
+              <AcquisitionBadge mode={c.manifest.acquisition_mode} />
               {c.is_mockup && <Badge tone="warn">MOCKUP</Badge>}
               {c.manifest.based_on_real_world && <Badge tone="good">실제 PoC 기반</Badge>}
               {c.manifest.public_cves?.map((cve) => (
@@ -620,7 +650,7 @@ export function Workspace({ id }: { id: string }) {
             </div>
             <aside className="rail">
               <Panel title="VM 인스턴스">
-                <CaseVMControl key={id} vms={c.manifest.live_environment?.vm_instances ?? []} />
+                <CaseVMControl key={id} caseId={id} vms={c.manifest.live_environment?.vm_instances ?? []} />
               </Panel>
               <Panel title="Splunk 바로가기" className="sf-splunk-link">
                 <div className="padded stack">
@@ -668,8 +698,37 @@ function toolsForArtifact(a: Artifact, tools: string[]) {
   const matches = tools.filter((name) => names[a.type]?.test(name))
   return matches.length ? matches : ["개별 도구 미지정"]
 }
+function CopyCodeBlock({ label, code }: { label: string; code: string }) {
+  const [status, setStatus] = useState("")
+  return (
+    <div className="live-acq-code">
+      <div className="live-acq-code-head">
+        <span>{label}</span>
+        <button
+          type="button"
+          className="live-acq-copy-btn"
+          aria-label={label + " 복사"}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(code)
+              setStatus("복사됨")
+              window.setTimeout(() => setStatus(""), 1500)
+            } catch {
+              setStatus("복사 실패")
+            }
+          }}
+        >
+          {status === "복사됨" ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+          <span>{status || "복사"}</span>
+        </button>
+      </div>
+      <pre>{code}</pre>
+    </div>
+  )
+}
 function Ticket({ c }: { c: CaseDetail }) {
   const manifest = c.manifest
+  const guide = manifest.live_acquisition_guide
   return (
     <div className="stack">
       <Panel title="조사 티켓" action={<code className="muted">ticket.md</code>}>
@@ -725,8 +784,65 @@ function Ticket({ c }: { c: CaseDetail }) {
         title="Chain of Custody"
         action={<span className="counter">{manifest.evidence_artifacts.length}</span>}
       >
+        {manifest.acquisition_mode === "live_acquisition" && (
+          <div className="live-acq-card stack">
+            <div className="live-acq-head between">
+              <div className="live-acq-title">
+                <HardDrive size={16} aria-hidden="true" />
+                <div>
+                  <h3>라이브 현장 채증 모드</h3>
+                  <p>
+                    우측 라이브 VM 인스턴스에 직접 접속해 호스트 아티팩트와 휘발성 RAM 덤프를 채증하는 실전
+                    모드입니다.
+                  </p>
+                </div>
+              </div>
+              <Badge tone="live">Live Acquisition</Badge>
+            </div>
+            {guide?.working_dir && (
+              <div className="live-acq-row">
+                <span className="live-acq-label">권장 작업 디렉터리</span>
+                <CopyValue label="작업 디렉터리" value={guide.working_dir} />
+              </div>
+            )}
+            {guide?.collection_tools && guide.collection_tools.length > 0 && (
+              <div className="live-acq-row">
+                <span className="live-acq-label">권장 채증 도구</span>
+                <div className="tags">
+                  {guide.collection_tools.map((tool) => (
+                    <Badge key={tool} tone="tag">
+                      {tool}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+            {guide?.recommended_steps && guide.recommended_steps.length > 0 && (
+              <div className="live-acq-section">
+                <span className="live-acq-label">권장 현장 채증 절차</span>
+                <ol className="live-acq-steps">
+                  {guide.recommended_steps.map((step, idx) => (
+                    <li key={idx}>
+                      <TechnicalText text={step} />
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            {guide?.splunk_ingest_hint && (
+              <div className="live-acq-section">
+                <span className="live-acq-label">Splunk 로그 적재 명령 (선택)</span>
+                <CopyCodeBlock label="Splunk 적재 명령" code={guide.splunk_ingest_hint} />
+              </div>
+            )}
+          </div>
+        )}
         {!manifest.evidence_artifacts.length ? (
-          <Empty>등록된 증거물이 없습니다.</Empty>
+          <Empty>
+            {manifest.acquisition_mode === "live_acquisition"
+              ? "현장 채증 대상 사건입니다. 우측 라이브 VM에서 증거를 직접 수집하세요."
+              : "등록된 증거물이 없습니다."}
+          </Empty>
         ) : (
           <div className="table-scroll">
             <table>

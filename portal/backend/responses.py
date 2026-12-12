@@ -106,6 +106,7 @@ class CaseSummary(TypedDict):
     status: str
     created_at: str
     delivery_modes: dict[str, bool]
+    acquisition_mode: str
     tools_used: list[str]
     mitre_attack: dict[str, list[str]]
     target_oses: list[str]
@@ -241,6 +242,18 @@ class VmAction(TypedDict):
     instance_name: str
     vmx_path: str
     running: bool
+    command_log: list[str]
+
+
+class MemoryAcquisition(TypedDict):
+    instance_name: str
+    case_id: str
+    filename: str
+    size_bytes: int
+    md5: str
+    sha256: str
+    flags: list[str]
+    volatility_verified: bool
     command_log: list[str]
 
 

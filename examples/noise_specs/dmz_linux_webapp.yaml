@@ -1,0 +1,45 @@
+scenario_id: dmz-linux-webapp-sre
+os_family: linux
+persona:
+  name: "Sooyoung Han"
+  department: "Platform SRE"
+  role: "Web Infrastructure Engineer"
+  username: "dfiradmin"
+  hostname: "dmz-web01"
+  work_hours_utc: "00:00-09:00"
+approved_change_tickets:
+  - ticket_id: "CHG-2026-4108"
+    summary: "Scheduled tar.gz archival of release verification notes under /tmp/corp-ops/archive"
+    schedule_utc: "Daily 03:00 UTC"
+    actor: "dfiradmin"
+documents:
+  - dir: "/tmp/corp-ops/releases"
+    filename: "release_2026_12_manifest.txt"
+    content_lines:
+      - "service=corp-portal-gateway"
+      - "owner=platform-sre"
+      - "change_ticket=CHG-2026-4108"
+      - "status=verified"
+  - dir: "/tmp/corp-ops/releases"
+    filename: "healthcheck_baseline.csv"
+    content_lines:
+      - "endpoint,expected_status,sla_ms"
+      - "/,200,150"
+      - "/healthz,200,50"
+shortcuts: []
+archive_jobs:
+  - source_dir: "/tmp/corp-ops/releases"
+    dest_zip: "/tmp/corp-ops/archive/sre_release_notes.tar.gz"
+web_requests:
+  - url: "http://127.0.0.1/"
+    user_agent: "CorpSREHealthCheck/2.0"
+    repeat: 2
+syslog_messages:
+  - tag: "corp-sre-health"
+    message: "Routine healthcheck verification completed under ticket CHG-2026-4108"
+  - tag: "corp-sre-backup"
+    message: "Archived release notes to /tmp/corp-ops/archive/sre_release_notes.tar.gz"
+diagnostics:
+  - uname
+  - df
+  - ps_summary

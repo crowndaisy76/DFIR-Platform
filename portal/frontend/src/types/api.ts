@@ -12,6 +12,13 @@ export interface Modes {
   live_vm_instance: boolean
   live_splunk: boolean
 }
+export type AcquisitionMode = "pre_acquired" | "live_acquisition" | "hybrid"
+export interface LiveAcquisitionGuide {
+  working_dir?: string
+  collection_tools?: string[]
+  recommended_steps?: string[]
+  splunk_ingest_hint?: string
+}
 export interface CaseMetadata {
   case_id: string
   title: string
@@ -22,6 +29,7 @@ export interface CaseMetadata {
   based_on_real_world?: boolean
   public_cves?: string[]
   delivery_modes: Modes
+  acquisition_mode?: AcquisitionMode
   tools_used: string[]
   mitre_attack: { tactics: string[]; techniques: string[] }
 }
@@ -58,6 +66,7 @@ export interface CaseVM {
   active_persistence?: boolean
 }
 export interface Manifest extends CaseMetadata {
+  live_acquisition_guide?: LiveAcquisitionGuide
   evidence_artifacts: Artifact[]
   live_environment?: {
     splunk?: { index: string; time_range_utc: { earliest: string; latest: string }; export_archive?: string }
@@ -343,6 +352,22 @@ export interface VMOperation {
   instance_name: string
   vmx_path: string
   running: boolean
+  command_log: string[]
+}
+export interface MemoryAcquisitionInput {
+  case_id: string
+  os_family?: "windows" | "linux"
+  verify_vol3?: boolean
+}
+export interface MemoryAcquisitionResult {
+  instance_name: string
+  case_id: string
+  filename: string
+  size_bytes: number
+  md5: string
+  sha256: string
+  flags: string[]
+  volatility_verified: boolean
   command_log: string[]
 }
 export interface Storage {

@@ -10,6 +10,8 @@ delivery_modes:
   live_vm_instance: true
   live_splunk: true
 
+acquisition_mode: hybrid
+
 tools_used:
   - Splunk
   - FTK Imager

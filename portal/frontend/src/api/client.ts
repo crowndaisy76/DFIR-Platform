@@ -105,6 +105,8 @@ export const api = {
   suspend: (name: string) => request<T.VMOperation>(vmPath(name) + "/suspend", "POST"),
   snapshot: (instance: string, name: string) =>
     request<T.VMOperation>(vmPath(instance) + "/snapshot", "POST", { name }),
+  acquireMemory: (name: string, body: T.MemoryAcquisitionInput) =>
+    request<T.MemoryAcquisitionResult>(vmPath(name) + "/acquire-memory", "POST", body),
   destroy: (name: string) => request<T.VMOperation>(vmPath(name), "DELETE"),
   storage: () => request<T.Storage>("/lab/storage"),
   tools: () => request<T.Tools>("/lab/tools"),

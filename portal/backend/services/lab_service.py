@@ -4,25 +4,27 @@ import re
 import subprocess
 import sys
 
-from lab.orchestrator import vm_manager as vm
+from lab.orchestrator import acquire, vm_manager as vm
 from lab.orchestrator.config_loader import Config, PlatformError, checked_path, child
 from lab.orchestrator.core import check_space, is_interactive_desktop, run, storage_lock, tree_bytes
 from scripts import storage_sync
 
-# vm_manager.clone/destroy issue several commands internally. Observe the actual
-# argv in this request's thread, without swapping shared functions on a live server.
+# vm_manager.clone/destroy and acquire.memory issue several commands internally.
+# Observe the actual argv in this request's thread, without swapping shared functions on a live server.
 _command_log = ContextVar("portal_vm_commands", default=None)
+_VMRUN_VERBS = {"list", "listSnapshots", "clone", "start", "stop", "suspend", "snapshot"}
 
 
 def _record_vmrun(event, args):
     if event == "subprocess.Popen" and (capture := _command_log.get()) is not None:
-        prefix, sink = capture
+        prefixes, sink = capture
         argv = args[1]
         line = argv if isinstance(argv, str) else subprocess.list2cmdline(argv)
-        if line.startswith(prefix):
-            verb = line[len(prefix):].partition(" ")[0]
-            if verb in {"list", "listSnapshots", "clone", "start", "stop", "suspend", "snapshot"}:
-                sink.append(line)
+        for prefix, verbs in prefixes:
+            if line.startswith(prefix):
+                if verbs is None or line[len(prefix):].partition(" ")[0] in verbs:
+                    sink.append(line)
+                    break
 
 
 sys.addaudithook(_record_vmrun)
@@ -66,7 +68,7 @@ def vm_action(action, instance_name, *, template_id=None, snapshot=None, auto_st
     vmx = checked_path(directory / (instance_name + ".vmx"))
     log = []
     exe = cfg.tool("vmrun_exe", names=("vmrun.exe", "vmrun"))
-    token = _command_log.set((subprocess.list2cmdline([exe, "-T", "ws"]) + " ", log))
+    token = _command_log.set(([(subprocess.list2cmdline([str(exe), "-T", "ws"]) + " ", _VMRUN_VERBS)], log))
     try:
         with storage_lock(cfg):
             if action == "clone":
@@ -102,6 +104,49 @@ def vm_action(action, instance_name, *, template_id=None, snapshot=None, auto_st
     finally:
         _command_log.reset(token)
     return dict(instance_name=instance_name, vmx_path=str(vmx), running=running, command_log=log)
+
+
+def acquire_vm_memory(instance_name: str, *, case_id: str, os_family: str = "windows", verify_vol3: bool = False):
+    cfg = Config()
+    directory = child(cfg.location("hot", "active_vms"), instance_name)
+    vmx = checked_path(directory / (instance_name + ".vmx"))
+    log: list[str] = []
+    prefixes = []
+    try:
+        vmrun_exe = cfg.tool("vmrun_exe", "vmrun", names=("vmrun.exe", "vmrun"))
+        prefixes.append((subprocess.list2cmdline([str(vmrun_exe), "-T", "ws"]) + " ", _VMRUN_VERBS))
+    except PlatformError:
+        pass
+    try:
+        conv_exe = cfg.tool("vmss2core_exe", "vmss2core", names=("vmss2core.exe", "vmss2core"))
+        prefixes.append((subprocess.list2cmdline([str(conv_exe)]) + " ", None))
+    except PlatformError:
+        pass
+    if verify_vol3:
+        try:
+            vol_exe = cfg.tool("vol_exe", "volatility3_exe", "volatility3_dir", "volatility3",
+                               names=("vol.exe", "vol"))
+            prefixes.append((subprocess.list2cmdline([str(vol_exe)]) + " ", None))
+        except PlatformError:
+            pass
+    token = _command_log.set((prefixes, log))
+    try:
+        with storage_lock(cfg):
+            vmx = vm.vmx_path(cfg, vmx)
+            result = acquire.memory(cfg, str(vmx), case_id, os_family=os_family, verify_vol3=verify_vol3)
+    finally:
+        _command_log.reset(token)
+    return dict(
+        instance_name=instance_name,
+        case_id=case_id,
+        filename=result["filename"],
+        size_bytes=int(result["size_bytes"]),
+        md5=result["md5"],
+        sha256=result["sha256"],
+        flags=list(result.get("flags", [])),
+        volatility_verified=bool(result.get("volatility_verified", False)),
+        command_log=log,
+    )
 
 
 def hot_usage(cfg):

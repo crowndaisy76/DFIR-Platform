@@ -1,0 +1,55 @@
+scenario_id: enterprise-fileserver-q4-ops
+os_family: windows
+persona:
+  name: "Junho Kim"
+  department: "IT Infrastructure and Finance Operations"
+  role: "File Server Storage Administrator"
+  username: "dfiradmin"
+  hostname: "SRV-FILE01"
+  work_hours_utc: "00:00-09:00"
+approved_change_tickets:
+  - ticket_id: "CHG-2026-4102"
+    summary: "Daily Compress-Archive backup of C:\\CorpShares\\Finance to C:\\Backups\\daily"
+    schedule_utc: "Daily 01:30 UTC"
+    actor: "dfiradmin"
+  - ticket_id: "CHG-2026-4105"
+    summary: "Weekly SHA-256 checksum verification of quarterly accounting ledger exports"
+    schedule_utc: "Fridays 02:00 UTC"
+    actor: "dfiradmin"
+documents:
+  - dir: "C:\\CorpShares\\Finance"
+    filename: "q4_closing_ledger.csv"
+    content_lines:
+      - "entry_id,cost_center,description,amount_krw,approver"
+      - "GL-4011,CC-102,Cloud Infrastructure Renewal,24800000,mpark"
+      - "GL-4012,CC-205,Endpoint Telemetry Licensing,11200000,jkim"
+      - "GL-4013,CC-309,External Audit Advisory,8900000,hchoi"
+  - dir: "C:\\CorpShares\\Operations"
+    filename: "backup_runbook.txt"
+    content_lines:
+      - "SRV-FILE01 Storage Operations Runbook"
+      - "1. Verify NTFS free space on C: prior to daily archive job."
+      - "2. Run approved backup job CHG-2026-4102 into C:\\Backups\\daily."
+      - "3. Record SHA-256 digest of exported ledger CSV files via certutil -hashfile."
+  - dir: "C:\\Users\\dfiradmin\\Documents\\OpsNotes"
+    filename: "shift_handoff_notes.md"
+    content_lines:
+      - "# Infrastructure Shift Handoff"
+      - "- SMB file share latency nominal across Finance and Operations shares."
+      - "- Confirmed scheduled daily backup under CHG-2026-4102 completed cleanly."
+shortcuts:
+  - dir: "C:\\Users\\dfiradmin\\Desktop"
+    name: "SRV_FILE01_Runbook.lnk"
+    target: "C:\\CorpShares\\Operations\\backup_runbook.txt"
+    arguments: ""
+archive_jobs:
+  - source_dir: "C:\\CorpShares\\Finance"
+    dest_zip: "C:\\Backups\\daily\\finance_daily_backup.zip"
+web_requests: []
+syslog_messages: []
+diagnostics:
+  - whoami
+  - ipconfig
+  - certutil_hash
+  - get_service
+  - disk_health
