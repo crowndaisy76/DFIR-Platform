@@ -1,0 +1,408 @@
+{
+  "schema_version": 1,
+  "pipeline_version": "1.0.0",
+  "architecture": "multi-vm-topology-automated-v1",
+  "generated_at_utc": "2026-12-12T10:42:24Z",
+  "case_id": "IR-01",
+  "title": "재무 워크스테이션(ir01-wkstn01) 비인가 정찰·지속성 확보 및 내부 정산 서버(ir01-srvfile01) 기밀 원장 반출 사고",
+  "acquisition_mode": "hybrid",
+  "topology_file": "ir01_topology.yaml",
+  "topology_sha256": "6ea2b2a0d43cd5385d78b1df3ca2d00c2bf7c8e3c46760146a587856a5b5548e",
+  "time_window_utc": {
+    "earliest": "2026-12-12T09:58:14Z",
+    "latest": "2026-12-12T10:36:26Z"
+  },
+  "stage2_window_utc": {
+    "start": "2026-12-12T10:05:15Z",
+    "end": "2026-12-12T10:08:26Z"
+  },
+  "nodes": [
+    {
+      "alias": "wkstn",
+      "template": "win10-22h2-base",
+      "golden_vm_name": "ir01-wkstn01",
+      "isolated_ip": "10.10.10.36",
+      "baseline_noise": {
+        "schema_version": 1,
+        "scenario_id": "baseline-office-worker",
+        "profile": null,
+        "os_family": "windows",
+        "seed": 202601,
+        "rounds": 1,
+        "guest_user": "dfiradmin",
+        "persona": {
+          "name": "Minji Park",
+          "department": "Finance Operations",
+          "role": "Financial Analyst",
+          "username": "dfiradmin",
+          "hostname": "WKSTN-FIN01",
+          "work_hours_utc": "00:00-09:00"
+        },
+        "approved_change_tickets": [
+          {
+            "ticket_id": "CHG-BASE-101",
+            "summary": "Routine workstation CorpWork document updates and SHA-256 verification",
+            "schedule_utc": "Daily 01:00-08:00 UTC",
+            "actor": "dfiradmin"
+          }
+        ],
+        "dry_run": false,
+        "executed": true,
+        "generated_at_utc": "2026-12-12T10:05:00Z",
+        "started_at_utc": "2026-12-12T10:05:00Z",
+        "completed_at_utc": "2026-12-12T10:05:05Z",
+        "script_sha256": "302b8f32672111492f804d676e0b1f2b6137715a16a5e111dfd858332647fc22",
+        "step_count": 8,
+        "steps": [
+          {
+            "step_id": "step-0001",
+            "round": 1,
+            "action": "write_document",
+            "target": "C:\\Users\\dfiradmin\\Documents\\CorpWork\\vendor_checklist.txt",
+            "directory": "C:\\Users\\dfiradmin\\Documents\\CorpWork",
+            "filename": "vendor_checklist.txt",
+            "batch_code": "B202601-R01-1017",
+            "content_sha256": "c04668cff60ec6bd79869be2a560d55a8e9fff53fddb0b91bf4d182b277fb1c2",
+            "size_bytes": 209
+          },
+          {
+            "step_id": "step-0002",
+            "round": 1,
+            "action": "write_document",
+            "target": "C:\\Users\\dfiradmin\\Documents\\CorpWork\\weekly_status.md",
+            "directory": "C:\\Users\\dfiradmin\\Documents\\CorpWork",
+            "filename": "weekly_status.md",
+            "batch_code": "B202601-R01-1017",
+            "content_sha256": "05f9231b822340e0853431fd4719889ca017db132a8386e32400e836c159ad7a",
+            "size_bytes": 273
+          },
+          {
+            "step_id": "step-0003",
+            "round": 1,
+            "action": "write_document",
+            "target": "C:\\Users\\dfiradmin\\Documents\\CorpWork\\quarterly_budget.csv",
+            "directory": "C:\\Users\\dfiradmin\\Documents\\CorpWork",
+            "filename": "quarterly_budget.csv",
+            "batch_code": "B202601-R01-1017",
+            "content_sha256": "64568dfcd94f18adc038c95f7466aea8edce23f7aeeb218ae095eff0f2b05952",
+            "size_bytes": 243
+          },
+          {
+            "step_id": "step-0004",
+            "round": 1,
+            "action": "create_shortcut",
+            "target": "C:\\Users\\dfiradmin\\Desktop\\CorpWork_Weekly_Status.lnk",
+            "directory": "C:\\Users\\dfiradmin\\Desktop",
+            "shortcut_target": "C:\\Users\\dfiradmin\\Documents\\CorpWork\\weekly_status.md",
+            "arguments": ""
+          },
+          {
+            "step_id": "step-0005",
+            "round": 1,
+            "action": "diagnostic:whoami",
+            "target": "whoami"
+          },
+          {
+            "step_id": "step-0006",
+            "round": 1,
+            "action": "diagnostic:ipconfig",
+            "target": "ipconfig"
+          },
+          {
+            "step_id": "step-0007",
+            "round": 1,
+            "action": "diagnostic:certutil_hash",
+            "target": "certutil_hash",
+            "file_path": "C:\\Users\\dfiradmin\\Documents\\CorpWork\\quarterly_budget.csv"
+          },
+          {
+            "step_id": "step-0008",
+            "round": 1,
+            "action": "diagnostic:get_service",
+            "target": "get_service"
+          }
+        ]
+      }
+    },
+    {
+      "alias": "srv",
+      "template": "winserver2022-base",
+      "golden_vm_name": "ir01-srvfile01",
+      "isolated_ip": "10.10.10.37",
+      "baseline_noise": {
+        "schema_version": 1,
+        "scenario_id": "enterprise-fileserver-q4-ops",
+        "profile": null,
+        "os_family": "windows",
+        "seed": 202602,
+        "rounds": 1,
+        "guest_user": "dfiradmin",
+        "persona": {
+          "name": "Junho Kim",
+          "department": "IT Infrastructure and Finance Operations",
+          "role": "File Server Storage Administrator",
+          "username": "dfiradmin",
+          "hostname": "SRV-FILE01",
+          "work_hours_utc": "00:00-09:00"
+        },
+        "approved_change_tickets": [
+          {
+            "ticket_id": "CHG-2026-4102",
+            "summary": "Daily Compress-Archive backup of C:\\CorpShares\\Finance to C:\\Backups\\daily",
+            "schedule_utc": "Daily 01:30 UTC",
+            "actor": "dfiradmin"
+          },
+          {
+            "ticket_id": "CHG-2026-4105",
+            "summary": "Weekly SHA-256 checksum verification of quarterly accounting ledger exports",
+            "schedule_utc": "Fridays 02:00 UTC",
+            "actor": "dfiradmin"
+          }
+        ],
+        "dry_run": false,
+        "executed": true,
+        "generated_at_utc": "2026-12-12T10:05:05Z",
+        "started_at_utc": "2026-12-12T10:05:05Z",
+        "completed_at_utc": "2026-12-12T10:05:12Z",
+        "script_sha256": "843e97ec84a8bebef1a1772903ec981239c0366b3ea731b72233b14beb7c3f4a",
+        "step_count": 10,
+        "steps": [
+          {
+            "step_id": "step-0001",
+            "round": 1,
+            "action": "write_document",
+            "target": "C:\\Users\\dfiradmin\\Documents\\OpsNotes\\shift_handoff_notes.md",
+            "directory": "C:\\Users\\dfiradmin\\Documents\\OpsNotes",
+            "filename": "shift_handoff_notes.md",
+            "batch_code": "B202602-R01-8786",
+            "content_sha256": "7918865c02fb441b0b79344827b82cc987719f58a4783686298b637633d80dc6",
+            "size_bytes": 254
+          },
+          {
+            "step_id": "step-0002",
+            "round": 1,
+            "action": "write_document",
+            "target": "C:\\CorpShares\\Finance\\q4_closing_ledger.csv",
+            "directory": "C:\\CorpShares\\Finance",
+            "filename": "q4_closing_ledger.csv",
+            "batch_code": "B202602-R01-8786",
+            "content_sha256": "feaf53dd1c7da47540635a96a94bd3b501193be317ab53ef4b301c38f965fe7e",
+            "size_bytes": 300
+          },
+          {
+            "step_id": "step-0003",
+            "round": 1,
+            "action": "write_document",
+            "target": "C:\\CorpShares\\Operations\\backup_runbook.txt",
+            "directory": "C:\\CorpShares\\Operations",
+            "filename": "backup_runbook.txt",
+            "batch_code": "B202602-R01-8786",
+            "content_sha256": "0441af2a828e46dc5678b847469d4896adbff74502a4eed6e6ad73d16a303195",
+            "size_bytes": 318
+          },
+          {
+            "step_id": "step-0004",
+            "round": 1,
+            "action": "create_shortcut",
+            "target": "C:\\Users\\dfiradmin\\Desktop\\SRV_FILE01_Runbook.lnk",
+            "directory": "C:\\Users\\dfiradmin\\Desktop",
+            "shortcut_target": "C:\\CorpShares\\Operations\\backup_runbook.txt",
+            "arguments": ""
+          },
+          {
+            "step_id": "step-0005",
+            "round": 1,
+            "action": "archive_directory",
+            "target": "C:\\Backups\\daily\\finance_daily_backup_r01.zip",
+            "source_dir": "C:\\CorpShares\\Finance",
+            "dest_dir": "C:\\Backups\\daily"
+          },
+          {
+            "step_id": "step-0006",
+            "round": 1,
+            "action": "diagnostic:whoami",
+            "target": "whoami"
+          },
+          {
+            "step_id": "step-0007",
+            "round": 1,
+            "action": "diagnostic:ipconfig",
+            "target": "ipconfig"
+          },
+          {
+            "step_id": "step-0008",
+            "round": 1,
+            "action": "diagnostic:certutil_hash",
+            "target": "certutil_hash",
+            "file_path": "C:\\CorpShares\\Operations\\backup_runbook.txt"
+          },
+          {
+            "step_id": "step-0009",
+            "round": 1,
+            "action": "diagnostic:get_service",
+            "target": "get_service"
+          },
+          {
+            "step_id": "step-0010",
+            "round": 1,
+            "action": "diagnostic:disk_health",
+            "target": "disk_health"
+          }
+        ]
+      }
+    }
+  ],
+  "stage2_last_atomic_log": {
+    "adapter": "atomic",
+    "status": "completed",
+    "plan_id": "ir-01-step4-srv",
+    "plan_sha256": "6f83818afc0f1bb146be38c9ac711a4cc4509041fb81763743915aef40576a1b",
+    "os_family": "windows",
+    "window_utc": {
+      "start": "2026-12-12T10:07:28Z",
+      "end": "2026-12-12T10:08:07Z"
+    },
+    "steps": [
+      {
+        "index": 1,
+        "technique_id": "T1007",
+        "test_number": 2,
+        "label": "System Service Discovery (net start)",
+        "started_utc": "2026-12-12T10:07:52Z",
+        "ended_utc": "2026-12-12T10:08:04Z",
+        "status": "ok",
+        "error": ""
+      },
+      {
+        "index": 2,
+        "technique_id": "T1016",
+        "test_number": 2,
+        "label": "Windows Firewall Rules Discovery (netsh)",
+        "started_utc": "2026-12-12T10:08:06Z",
+        "ended_utc": "2026-12-12T10:08:10Z",
+        "status": "ok",
+        "error": ""
+      }
+    ],
+    "execution_log_path": "C:\\dfir-hot\\staging\\IR-01\\stage2_execution_log.json",
+    "atomic_csv_path": "C:\\dfir-hot\\staging\\IR-01\\atomic_execution_log.csv",
+    "provenance_meta": {
+      "framework": "Red Canary Atomic Red Team (offline bundle)",
+      "atomic_red_team_zip_sha256": "55e2cea6219ac26768c95d9d60c9eb4f0d285ac69d5d1b79100968f2ca1c5869",
+      "techniques": [
+        "T1007",
+        "T1016"
+      ],
+      "invoke_atomic_zip_sha256": "5ec006cce920710e1f9a4903f01612f7a9d7ea27f3d5514e0920b52073df78b9",
+      "powershell_yaml_zip_sha256": "8e5782012dd82928a8b79dfaef8be511f4ce34ac50cafaa469f17596f53c6ac2",
+      "bundle_files": 68,
+      "bundle_size_bytes": 506955
+    }
+  },
+  "atomic_execution_csv_tail": "\"Execution Time (UTC)\",\"Execution Time (Local)\",\"Technique\",\"Test Number\",\"Test Name\",\"Hostname\",\"IP Address\",\"Username\",\"GUID\",\"ProcessId\",\"ExitCode\"\n\"2026-12-12T10:07:53Z\",\"2026-12-12T10:07:53Z\",\"T1007\",\"2\",\"System Service Discovery - net.exe\",\"winserver2022-b\",\"10.10.10.37\",\"winserver2022-b\\dfiradmin\",\"5f864a3f-8ce9-45c0-812c-bdf7d8aeacc3\",\"2820\",\"0\"\n\"2026-12-12T10:08:06Z\",\"2026-12-12T10:08:06Z\",\"T1016\",\"2\",\"List Windows Firewall Rules\",\"winserver2022-b\",\"10.10.10.37\",\"winserver2022-b\\dfiradmin\",\"038263cb-00f4-4b0a-98ae-0696c67e1752\",\"5476\",\"0\"\n",
+  "artifacts": [
+    {
+      "id": "ev-ir01-vmnet8-pcap",
+      "type": "pcap",
+      "filename": "IR01_vmnet8_capture.pcap",
+      "size_bytes": 1747163,
+      "md5": "64d417d9f523777c4e7496f567b6fb0d",
+      "sha256": "a0c0e9c6e8ded7807af1d2c44c04f0aca996946e68ed0a23b5af59da1ed710c3",
+      "host": "ir01-srvfile01"
+    },
+    {
+      "id": "ev-ir01-wkstn01-memory",
+      "type": "memory_dump",
+      "filename": "IR01_ir01-wkstn01.dmp",
+      "size_bytes": 4294975488,
+      "md5": "f1663e8f638c6180e3c8b63697c5bb3a",
+      "sha256": "e2fc17e98a81e773479552eb17860db34b2c9b47b26aa1be6243ee3aca57ff2d",
+      "host": "ir01-wkstn01"
+    },
+    {
+      "id": "ev-ir01-wkstn01-kape",
+      "type": "kape_triage",
+      "filename": "IR-01_ir01-wkstn01_kape.zip",
+      "size_bytes": 25508882,
+      "md5": "3f9d23feb82171382093a28fc79e86bb",
+      "sha256": "6975c5825231cd3010243c3a375721ede77fe4bea45232e98bd2d5611304d9c2",
+      "host": "ir01-wkstn01"
+    },
+    {
+      "id": "ev-ir01-srvfile01-kape",
+      "type": "kape_triage",
+      "filename": "IR-01_ir01-srvfile01_kape.zip",
+      "size_bytes": 22158385,
+      "md5": "a31410855d41ea93ef2778c9b03fd341",
+      "sha256": "b79995b27a21fa79ae83dfd04a77ee1d48f36ebd85ceddb8e500977387981f19",
+      "host": "ir01-srvfile01"
+    },
+    {
+      "id": "ev-ir01-srvfile01-access",
+      "type": "misc",
+      "filename": "IR01_srvfile01_access.log",
+      "size_bytes": 669,
+      "md5": "23d6a10eae3c2822814aa354bfe7641c",
+      "sha256": "501660c5c0e4ea8a530287d1468cdd1e58f1ee2a6197b4c99dea49d4962cc24a",
+      "host": "ir01-srvfile01"
+    }
+  ],
+  "golden_vms": [
+    {
+      "name": "ir01-wkstn01",
+      "os": "windows",
+      "role": "재무팀 분석가 워크스테이션 (Windows 10 Enterprise 22H2, 최초 침해 및 정찰·지속성·스테이징 호스트)",
+      "template_id": "win10-22h2-base",
+      "vmware_vmx": "D:\\DFIR-Platform\\golden-images\\IR-01\\ir01-wkstn01\\ir01-wkstn01.vmx",
+      "snapshot_name": "post-incident",
+      "vcpu": 2,
+      "ram_mb": 4096,
+      "credentials_hint": "dfiradmin (see D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt)"
+    },
+    {
+      "name": "ir01-srvfile01",
+      "os": "windows",
+      "role": "내부 파일·정산 포털 서버 (Windows Server 2022, 포트 18080 정산 API 및 재무 공유 서버)",
+      "template_id": "winserver2022-base",
+      "vmware_vmx": "D:\\DFIR-Platform\\golden-images\\IR-01\\ir01-srvfile01\\ir01-srvfile01.vmx",
+      "snapshot_name": "post-incident",
+      "vcpu": 2,
+      "ram_mb": 4096,
+      "credentials_hint": "dfiradmin (see D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt)"
+    }
+  ],
+  "splunk_ingest": {
+    "index": "case_ir_01",
+    "sources_ingested": 3,
+    "total_events": 70418,
+    "by_source": [
+      {
+        "source": "C:\\dfir-hot\\staging\\IR-01\\IR-01_ir01-wkstn01_kape.zip",
+        "source_type": "kape_zip",
+        "total_events": 50189,
+        "by_sourcetype": {
+          "ir01:evtx": 47988,
+          "ir01:sysmon": 2201
+        }
+      },
+      {
+        "source": "C:\\dfir-hot\\staging\\IR-01\\IR-01_ir01-srvfile01_kape.zip",
+        "source_type": "kape_zip",
+        "total_events": 20224,
+        "by_sourcetype": {
+          "ir01:evtx": 16809,
+          "ir01:sysmon": 3415
+        }
+      },
+      {
+        "source": "C:\\dfir-hot\\staging\\IR-01\\IR01_srvfile01_access.log",
+        "source_type": "apache",
+        "total_events": 5,
+        "by_sourcetype": {
+          "ir01:apache_access": 5
+        }
+      }
+    ]
+  },
+  "archived": true
+}

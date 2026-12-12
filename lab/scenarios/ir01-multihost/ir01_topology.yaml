@@ -1,0 +1,115 @@
+case_id: IR-01
+title: "재무 워크스테이션(ir01-wkstn01) 비인가 정찰·지속성 확보 및 내부 정산 서버(ir01-srvfile01) 기밀 원장 반출 사고"
+track: enterprise-ir
+difficulty: intermediate
+status: ready
+acquisition_mode: hybrid
+splunk_index: case_ir_01
+based_on_real_world: true
+pcap_capture:
+  node: srv
+  filename: IR01_vmnet8_capture.pcap
+nodes:
+  - alias: wkstn
+    template: win10-22h2-base
+    snapshot: clean-monitored
+    golden_vm_name: ir01-wkstn01
+    role: "재무팀 분석가 워크스테이션 (Windows 10 Enterprise 22H2, 최초 침해 및 정찰·지속성·스테이징 호스트)"
+    user: dfiradmin
+    setup_script: lab/scenarios/ir01-multihost/setup_wkstn01.ps1
+    noise_profile: office-worker
+    noise_seed: 202601
+    noise_rounds: 1
+    triage_method: kape
+    kape_target: EventLogs,Prefetch,RegistryHives,LNKFilesAndJumpLists,ScheduledTasks
+    capture_memory: true
+    verify_vol3: true
+    freeze_golden: true
+  - alias: srv
+    template: winserver2022-base
+    snapshot: clean-monitored
+    golden_vm_name: ir01-srvfile01
+    role: "내부 파일·정산 포털 서버 (Windows Server 2022, 포트 18080 정산 API 및 재무 공유 서버)"
+    user: dfiradmin
+    setup_script: lab/scenarios/ir01-multihost/setup_srvfile01.ps1
+    noise_spec: examples/noise_specs/enterprise_fileserver_q4.yaml
+    noise_seed: 202602
+    noise_rounds: 1
+    triage_method: kape
+    kape_target: EventLogs,RegistryHives,ScheduledTasks
+    extra_guest_files:
+      - guest_path: "C:\\CorpWebApp\\logs\\access.log"
+        dest_filename: IR01_srvfile01_access.log
+        artifact_type: misc
+        ingest_source_type: apache
+    capture_memory: false
+    freeze_golden: true
+stage2_steps:
+  - name: "Act 1 - Workstation Host, Account, Process, and Network Discovery (Official Atomic Red Team)"
+    node: wkstn
+    adapter: atomic
+    atomic_tests:
+      - technique_id: T1082
+        test_number: 1
+        label: "System Information Discovery"
+        delay_seconds: 2
+        cleanup: false
+      - technique_id: T1087.001
+        test_number: 8
+        label: "Local Account Discovery (net user)"
+        delay_seconds: 2
+        cleanup: false
+      - technique_id: T1049
+        test_number: 1
+        label: "System Network Connections Discovery (netstat)"
+        delay_seconds: 2
+        cleanup: false
+      - technique_id: T1057
+        test_number: 2
+        label: "Process Discovery (tasklist)"
+        delay_seconds: 2
+        cleanup: false
+    delay_after_seconds: 2
+  - name: "Act 2 - Cross-Host VMnet8 Finance Portal Probe, Confidential Export Pull, Staging, and Upload Drop"
+    node: wkstn
+    adapter: hook
+    hook:
+      script_path: lab/scenarios/ir01-multihost/cross_host_finance_activity.ps1
+      target: guest
+      timeout_seconds: 180
+    delay_after_seconds: 3
+  - name: "Act 3 - Workstation Local Persistence via Registry Run Key & Scheduled Task (Official Atomic Red Team)"
+    node: wkstn
+    adapter: atomic
+    atomic_tests:
+      - technique_id: T1547.001
+        test_number: 1
+        label: "Registry Run Key Persistence (HKCU Run)"
+        input_args:
+          command_to_execute: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File C:\\Users\\Public\\staging\\finance_sync_worker.ps1"
+        delay_seconds: 2
+        cleanup: false
+      - technique_id: T1053.005
+        test_number: 2
+        label: "Local Scheduled Task Creation"
+        input_args:
+          task_command: "C:\\Windows\\System32\\cmd.exe /c echo FinanceAuditTask >> C:\\Users\\Public\\staging\\sync_heartbeat.log"
+          time: "23:55"
+        delay_seconds: 2
+        cleanup: false
+    delay_after_seconds: 2
+  - name: "Act 4 - Internal Server Service & Firewall Discovery (Official Atomic Red Team)"
+    node: srv
+    adapter: atomic
+    atomic_tests:
+      - technique_id: T1007
+        test_number: 2
+        label: "System Service Discovery (net start)"
+        delay_seconds: 2
+        cleanup: false
+      - technique_id: T1016
+        test_number: 2
+        label: "Windows Firewall Rules Discovery (netsh)"
+        delay_seconds: 2
+        cleanup: false
+    delay_after_seconds: 3

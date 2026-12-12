@@ -33,6 +33,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from lab.orchestrator import capture_lab_ir as cap
+from lab.orchestrator import credentials as creds
 from lab.orchestrator import noise_generator as ng
 from lab.orchestrator import stage2_runners as s2
 from lab.orchestrator import vm_manager as vm
@@ -455,11 +456,14 @@ def init_session(
             "next_command": finalize_cmd,
         }
 
-    resolved_password = _resolve_password(password)
-    if (not skip_noise or setup_file is not None) and not resolved_password:
-        raise PlatformError(
-            "Guest password is required for setup/noise execution (pass --password or DFIR_GUEST_PASSWORD)"
-        )
+    resolved_user, resolved_password = creds.resolve_credentials(
+        cfg,
+        template_id,
+        user=user,
+        password=password,
+        required=(not skip_noise or setup_file is not None),
+    )
+    user = resolved_user or user
 
     created_at = _utc_now()
     ledger: dict[str, Any] = {

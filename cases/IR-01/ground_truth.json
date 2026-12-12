@@ -1,157 +1,468 @@
 {
   "case_id": "IR-01",
   "incident_summary": {
-    "root_cause": "DMZ Apache HTTP Server의 경로 정규화 취약점(CVE-2021-42013) 노출과 내부 파일서버 서비스 계정 분리 미흡으로 인한 멀티 호스트 침해 시나리오입니다.",
-    "initial_access_utc": "2026-12-12T04:00:00Z",
-    "patient_zero": "dmz-web01",
+    "root_cause": "재무 워크스테이션 ir01-wkstn01(win10-22h2-base, 10.10.10.36)에서 systeminfo·net·cmdkey·netstat·tasklist 기반 단말 정찰 직후, 비인가 HTTP 클라이언트(FinanceSync-Client/2.4)가 내부 정산 포털 ir01-srvfile01(winserver2022-b, 10.10.10.37:18080)의 /admin/export-config(403)를 탐색한 뒤 /api/v1/export?ledger=q4_2026_payroll_confidential(200, 368B)에서 임직원 5명의 Q4 보너스·계좌 CSV를 반출하여 C:\\Users\\Public\\staging\\q4_payroll_pkg.zip(418B)으로 압축 후 POST /drop/upload?pkg=q4_payroll_pkg.zip(201)로 전송함. 동시에 상주 스크립트 finance_sync_worker.ps1(PID 5360)을 실행하고 HKU\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Atomic Red Team 레지스트리 Run 키 지속성(config\\DEFAULT) 등록 및 schtasks /Create 시도를 남겼으며, 내부 서버 winserver2022-b에서도 net start 및 netsh 방화벽 규칙 전체 조회(T1007·T1016)를 수행함.",
+    "initial_access_utc": "2026-12-12T10:06:17Z",
+    "patient_zero": "ir01-wkstn01 (win10-22h2-base / 10.10.10.36)",
     "impact_scope": {
-      "compromised_hosts": ["dmz-web01", "srv-file01"],
-      "compromised_accounts": ["svc_backup"],
-      "exfiltrated_files": ["<conceptual_placeholder>"]
+      "compromised_hosts": [
+        "ir01-wkstn01 (win10-22h2-base / 10.10.10.36)",
+        "ir01-srvfile01 (winserver2022-b / 10.10.10.37)"
+      ],
+      "compromised_accounts": [
+        "WIN10-22H2-BASE\\dfiradmin",
+        "WINSERVER2022-B\\dfiradmin"
+      ],
+      "exfiltrated_files": [
+        "C:\\CorpShares\\Finance\\q4_payroll_master.csv (exported as q4_2026_payroll_confidential.csv, 368 bytes, 5 employee records)",
+        "C:\\Users\\Public\\staging\\q4_payroll_pkg.zip (418 bytes, SHA-256 b12ca772fa81be8cbd6639fd029f2fbb17b931f966c0bbdce7729dbe9a1d242e)"
+      ]
     }
   },
   "timeline": [
     {
       "step": 1,
-      "timestamp_utc": "2026-12-12T04:01:00Z",
-      "host": "dmz-web01",
-      "actor_or_process": "httpd",
-      "command_or_artifact": "<conceptual_placeholder>",
-      "action": "DMZ 웹서버 경로 정규화 결함(CVE-2021-42013) 악용을 통한 초기 침투 및 설정 정보 노출",
-      "mitre_technique": "Initial Access",
-      "evidence_sources": ["Splunk:apache", "PCAP:IR01_dmz_net.pcap"],
-      "is_critical_milestone": true
+      "timestamp_utc": "2026-12-12T10:05:09Z",
+      "host": "win10-22h2-base",
+      "actor_or_process": "certutil.exe / CorpWork",
+      "command_or_artifact": "\"C:\\Windows\\system32\\certutil.exe\" -hashfile C:\\Users\\dfiradmin\\Documents\\CorpWork\\quarterly_budget.csv SHA256",
+      "action": "[정상 Red Herring] 재무팀 일상 업무 중 예산 CSV 해시 검증 및 CorpWork_Weekly_Status.lnk 생성",
+      "mitre_technique": "T1027",
+      "evidence_sources": [
+        "Splunk:ir01:sysmon(EventCode=1, Rec=1124)",
+        "KAPE:LECmd(CorpWork_Weekly_Status.lnk)"
+      ],
+      "is_critical_milestone": false
     },
     {
       "step": 2,
-      "timestamp_utc": "2026-12-12T04:05:00Z",
-      "host": "srv-file01",
-      "actor_or_process": "svc_backup",
-      "command_or_artifact": "<conceptual_placeholder>",
-      "action": "정규 백업 시간 외 내부 파일서버 원격 접근 및 기준선 이탈 활동",
-      "mitre_technique": "Lateral Movement",
-      "evidence_sources": ["Splunk:windows", "LiveVM:ir01-srvfile01"],
-      "is_critical_milestone": true
+      "timestamp_utc": "2026-12-12T10:05:20Z",
+      "host": "winserver2022-b",
+      "actor_or_process": "certutil.exe / CHG-2026-4102",
+      "command_or_artifact": "\"C:\\Windows\\system32\\certutil.exe\" -hashfile C:\\CorpShares\\Operations\\backup_runbook.txt SHA256",
+      "action": "[정상 Red Herring] 승인된 변경 티켓 CHG-2026-4102에 따른 운영팀 백업 런북 무결성 확인",
+      "mitre_technique": "T1027",
+      "evidence_sources": [
+        "Splunk:ir01:sysmon(EventCode=1, Rec=1153)",
+        "Splunk:ir01:evtx(EventCode=4104, Rec=357)"
+      ],
+      "is_critical_milestone": false
     },
     {
       "step": 3,
-      "timestamp_utc": "2026-12-12T04:10:00Z",
-      "host": "dmz-web01",
-      "actor_or_process": "httpd",
-      "command_or_artifact": "<conceptual_placeholder>",
-      "action": "DMZ 웹 경로를 경유한 외부 반출 및 로그 공백 발생",
-      "mitre_technique": "Exfiltration",
-      "evidence_sources": ["PCAP:IR01_dmz_net.pcap", "Splunk:apache"],
+      "timestamp_utc": "2026-12-12T10:06:18Z",
+      "host": "win10-22h2-base",
+      "actor_or_process": "systeminfo.exe (Rec=1466)",
+      "command_or_artifact": "\"cmd.exe\" /c systeminfo & reg query HKLM\\SYSTEM\\CurrentControlSet\\Services\\Disk\\Enum",
+      "action": "Act 1 시작: 워크스테이션 OS·하드웨어·디스크 정보 정찰",
+      "mitre_technique": "T1082",
+      "evidence_sources": [
+        "Splunk:ir01:sysmon(EventCode=1, Rec=1462/1466)",
+        "KAPE:PECmd(SYSTEMINFO.EXE-3EAAF1C2.pf)"
+      ],
+      "is_critical_milestone": true
+    },
+    {
+      "step": 4,
+      "timestamp_utc": "2026-12-12T10:06:31Z",
+      "host": "win10-22h2-base",
+      "actor_or_process": "net.exe / cmdkey.exe (Rec=1506..1512)",
+      "command_or_artifact": "\"cmd.exe\" /c net user & dir c:\\Users\\ & cmdkey.exe /list & net localgroup \"Users\" & net localgroup",
+      "action": "로컬 계정·저장된 자격 증명(cmdkey)·그룹 구성 정찰",
+      "mitre_technique": "T1087.001",
+      "evidence_sources": [
+        "Splunk:ir01:sysmon(EventCode=1, Rec=1506..1512)",
+        "KAPE:PECmd(CMDKEY.EXE-C46C56FE.pf, NET.EXE-A0964F30.pf)"
+      ],
+      "is_critical_milestone": true
+    },
+    {
+      "step": 5,
+      "timestamp_utc": "2026-12-12T10:06:34Z",
+      "host": "win10-22h2-base",
+      "actor_or_process": "NETSTAT.EXE / tasklist.exe (Rec=1519..1528)",
+      "command_or_artifact": "netstat -ano & net use & net sessions; tasklist",
+      "action": "활성 네트워크 연결·공유 세션 및 실행 중 프로세스 목록 정찰 완료(마지막 정찰 프로세스 tasklist.exe 10:06:37Z)",
+      "mitre_technique": "T1049",
+      "evidence_sources": [
+        "Splunk:ir01:sysmon(EventCode=1, Rec=1520/1528)",
+        "KAPE:PECmd(NETSTAT.EXE-47804A0C.pf, TASKLIST.EXE-F58BCF08.pf)"
+      ],
+      "is_critical_milestone": true
+    },
+    {
+      "step": 6,
+      "timestamp_utc": "2026-12-12T10:06:56Z",
+      "host": "ir01-srvfile01",
+      "actor_or_process": "10.10.10.36 -> 10.10.10.37:18080 (FinanceSync-Client/2.4)",
+      "command_or_artifact": "GET /admin/export-config -> 403 (75B); GET /api/v1/export?ledger=q4_2026_payroll_confidential -> 200 (368B CSV)",
+      "action": "Act 2: 비인가 클라이언트(FinanceSync-Client/2.4)가 관리자 설정 경로 탐색(403) 후 기밀 Q4 급여 원장 CSV(임직원 5명, 368B) 반출",
+      "mitre_technique": "T1560.001",
+      "evidence_sources": [
+        "Splunk:ir01:sysmon(EventCode=3, Rec=1549)",
+        "Splunk:ir01:apache_access",
+        "Wireshark:IR01_vmnet8_capture.pcap(Frame 496/497, 510/511)",
+        "IR01_srvfile01_access.log"
+      ],
+      "is_critical_milestone": true
+    },
+    {
+      "step": 7,
+      "timestamp_utc": "2026-12-12T10:07:01Z",
+      "host": "win10-22h2-base",
+      "actor_or_process": "powershell.exe (PID 5360, Rec=1555/1556)",
+      "command_or_artifact": "C:\\Users\\Public\\staging\\finance_sync_worker.ps1 (PID 5360) + POST /drop/upload?pkg=q4_payroll_pkg.zip (418B, HTTP 201 at 10:07:05Z server clock)",
+      "action": "반출 CSV를 q4_payroll_pkg.zip(418B, SHA-256 b12ca772fa81be8c...)으로 압축해 HTTP POST 업로드 완료(양 호스트 ~3.7초 시계 오차 반영) 및 상주 워커 finance_sync_worker.ps1(PID 5360) 실행",
+      "mitre_technique": "T1041",
+      "evidence_sources": [
+        "Wireshark:IR01_vmnet8_capture.pcap(Frame 543/545)",
+        "Volatility 3:IR01_ir01-wkstn01.dmp(PID 5360)",
+        "Splunk:ir01:sysmon(EventCode=11/1, Rec=1555/1556)"
+      ],
+      "is_critical_milestone": true
+    },
+    {
+      "step": 8,
+      "timestamp_utc": "2026-12-12T10:07:20Z",
+      "host": "win10-22h2-base",
+      "actor_or_process": "reg.exe / schtasks.exe (Rec=1642/1643/1647)",
+      "command_or_artifact": "HKU\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Atomic Red Team = powershell.exe ... -File C:\\Users\\Public\\staging\\finance_sync_worker.ps1; schtasks /Create /SC ONCE /TN spawn ...",
+      "action": "Act 3: config\\DEFAULT 하이브에 Run 키 지속성(Atomic Red Team -> finance_sync_worker.ps1) 등록 완료 및 10:07:24Z schtasks 예약 작업 생성 시도",
+      "mitre_technique": "T1547.001",
+      "evidence_sources": [
+        "Splunk:ir01:sysmon(EventCode=13, Rec=1643; EventCode=1, Rec=1647)",
+        "KAPE:RECmd(C\\Windows\\System32\\config\\DEFAULT)",
+        "KAPE:PECmd(REG.EXE-A93A1343.pf, SCHTASKS.EXE-8B6144A9.pf)"
+      ],
+      "is_critical_milestone": true
+    },
+    {
+      "step": 9,
+      "timestamp_utc": "2026-12-12T10:08:01Z",
+      "host": "winserver2022-b",
+      "actor_or_process": "net.exe / netsh.exe (Rec=1451/1453/1458/1459)",
+      "command_or_artifact": "net.exe start >> %temp%\\service-list.txt; netsh advfirewall firewall show rule name=all",
+      "action": "Act 4: 내부 정산 서버(winserver2022-b)에서 실행 중 서비스 목록(10:08:01Z) 및 Windows 방화벽 전체 규칙(10:08:06Z) 조회 수행",
+      "mitre_technique": "T1016",
+      "evidence_sources": [
+        "Splunk:ir01:sysmon(EventCode=1, Rec=1451/1453/1458/1459)",
+        "KAPE:Hayabusa(IR-01_ir01-srvfile01_kape.zip)"
+      ],
       "is_critical_milestone": true
     }
   ],
   "iocs": {
-    "ips": ["<conceptual_placeholder>"],
+    "ips": [
+      "10.10.10.36",
+      "10.10.10.37"
+    ],
     "domains": [],
-    "urls": ["<conceptual_placeholder>"],
-    "file_hashes_sha256": ["<conceptual_placeholder>"],
-    "file_paths": ["<conceptual_placeholder>"],
-    "registry_keys": [],
-    "persistence_mechanisms": ["<conceptual_placeholder>"]
+    "urls": [
+      "http://10.10.10.37:18080/admin/export-config",
+      "http://10.10.10.37:18080/api/v1/export?ledger=q4_2026_payroll_confidential",
+      "http://10.10.10.37:18080/drop/upload?pkg=q4_payroll_pkg.zip"
+    ],
+    "file_hashes_sha256": [
+      "b12ca772fa81be8cbd6639fd029f2fbb17b931f966c0bbdce7729dbe9a1d242e",
+      "f5929a4fcab401b12ceef9dcf12eb68a656786f63a266b492041c11758cc636c"
+    ],
+    "file_paths": [
+      "C:\\Users\\Public\\staging\\q4_2026_payroll_confidential.csv",
+      "C:\\Users\\Public\\staging\\q4_payroll_pkg.zip",
+      "C:\\Users\\Public\\staging\\finance_sync_worker.ps1",
+      "C:\\Users\\Public\\staging\\sync_heartbeat.log",
+      "C:\\CorpShares\\Finance\\q4_payroll_master.csv"
+    ],
+    "registry_keys": [
+      "HKU\\.DEFAULT\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Atomic Red Team"
+    ],
+    "persistence_mechanisms": [
+      "Registry Run Key (config\\DEFAULT): Atomic Red Team -> C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File C:\\Users\\Public\\staging\\finance_sync_worker.ps1",
+      "Attempted Scheduled Task: SCHTASKS /Create /SC ONCE /TN spawn ... (syntax failed, recorded in Sysmon EventCode=1 & Prefetch)"
+    ]
   },
   "red_herrings": [
     {
-      "description": "정기 야간 백업 작업(01:00~01:15 UTC)",
-      "artifact_indicator": "svc_backup 정기 백업",
-      "why_benign": "사전 승인된 관리 호스트와 정기 스케줄 내에서 수행된 정상 운영 작업입니다."
+      "description": "재무팀 일상 업무 중 정상 certutil -hashfile 해시 확인 및 바탕화면 문서 바로가기",
+      "artifact_indicator": "certutil.exe -hashfile C:\\Users\\dfiradmin\\Documents\\CorpWork\\quarterly_budget.csv SHA256 / CorpWork_Weekly_Status.lnk",
+      "why_benign": "사건 직전(10:05:09Z) 정상 재무 업무에서 파일 해시 검증 및 주간 현황 문서 작업을 수행한 정상 활동"
     },
     {
-      "description": "외부 자동화 봇의 일반 404 스캔 트래픽",
-      "artifact_indicator": "HTTP 404 노이즈",
-      "why_benign": "인터넷 노출 웹서버에 상시 유입되는 무작위 스캔으로 실제 침투에 성공하지 못했습니다."
+      "description": "서버 운영팀 변경 티켓 CHG-2026-4102 정상 백업 런북 해시 검증",
+      "artifact_indicator": "certutil.exe -hashfile C:\\CorpShares\\Operations\\backup_runbook.txt SHA256",
+      "why_benign": "사건 티켓에 사전 승인된 변경 번호 CHG-2026-4102의 정기 운영 점검 작업"
+    },
+    {
+      "description": "정산 포털 정상 상태 점검(GET /healthz)",
+      "artifact_indicator": "127.0.0.1 & 10.10.10.36 GET /healthz 200 (WindowsPowerShell / CorpHealthCheck/1.0)",
+      "why_benign": "서비스 기동 확인 및 정상 헬스체크 요청"
+    },
+    {
+      "description": "Windows Defender 정상 Run 키 이벤트 및 사후 대응팀 KAPE 수집",
+      "artifact_indicator": "MsMpEng.exe -> HKLM\\...\\Run\\WindowsDefender / 10:11:37Z kape.exe",
+      "why_benign": "OS 백신 정상 이벤트 및 10:08:34Z RAM 채증 이후 대응팀이 수행한 포렌식 증거 수집 행위"
     }
   ],
   "mitre_attack": [
-    "Initial Access",
-    "Lateral Movement",
-    "Exfiltration"
+    "T1082",
+    "T1087.001",
+    "T1049",
+    "T1057",
+    "T1560.001",
+    "T1041",
+    "T1547.001",
+    "T1053.005",
+    "T1007",
+    "T1016"
   ],
   "checkpoints": [
     {
       "id": "Q1",
       "phase": "integrity",
-      "question": "IR01_dmz_web01_triage.tar.gz 파일의 SHA-256 해시를 검증한 뒤 입력하세요.",
-      "accepted_answers": ["<conceptual_placeholder>"],
+      "question": "[무결성 검증] `D:\\DFIR-Platform\\evidence-vault\\IR-01\\IR01_vmnet8_capture.pcap` 파일의 SHA-256 해시 앞 16자리를 입력하세요.",
+      "accepted_answers": [
+        "a0c0e9c6e8ded780",
+        "a0c0e9c6e8ded7807af1d2c44c04f0aca996946e68ed0a23b5af59da1ed710c3"
+      ],
       "match_type": "case_insensitive",
-      "recommended_tools": ["PowerShell Get-FileHash"],
+      "recommended_tools": [
+        "PowerShell Get-FileHash",
+        "Hasher"
+      ],
       "socratic_hints": [
-        "D:\\DFIR-Platform\\evidence-vault\\IR-01 폴더의 파일에 대해 Get-FileHash -Algorithm SHA256을 실행하세요."
+        "PowerShell에서 `Get-FileHash \"D:\\DFIR-Platform\\evidence-vault\\IR-01\\IR01_vmnet8_capture.pcap\" -Algorithm SHA256` 명령을 실행하세요.",
+        "출력된 64자리 16진수 해시의 앞 16자리(또는 전체 64자리)가 `D:\\DFIR-Platform\\evidence-vault\\IR-01\\hashes.json`과 일치하는지 확인 후 입력하세요."
       ]
     },
     {
       "id": "Q2",
       "phase": "triage_siem",
-      "question": "dmz-web01 접근 로그의 기록 공백 구간을 IR01_dmz_net.pcap과 대조해 최초 비정상 요청이 발생한 UTC 시각을 입력하세요.",
-      "accepted_answers": ["<conceptual_placeholder>"],
+      "question": "[SIEM · 웹 접근 로그] Splunk `case_ir_01`(`sourcetype=\"ir01:apache_access\"`)과 `IR01_srvfile01_access.log`에서 `/admin/export-config`(HTTP 403) 이후 기밀 원장을 조회·업로드한 비인가 클라이언트의 `User-Agent` 문자열은 무엇인가요?",
+      "accepted_answers": [
+        "FinanceSync-Client/2.4"
+      ],
       "match_type": "case_insensitive",
-      "recommended_tools": ["Splunk (SPL)", "Wireshark / tshark"],
+      "recommended_tools": [
+        "Splunk",
+        "Wireshark"
+      ],
       "socratic_hints": [
-        "정상 헬스체크(/healthz) 간격이 끊긴 시간대를 먼저 찾고 같은 구간의 PCAP 패킷을 확인하세요."
-      ]
+        "Splunk에서 `index=case_ir_01 sourcetype=\"ir01:apache_access\" | sort _time | table _time src_ip method uri status bytes_out user_agent` 를 실행하세요.",
+        "`GET /healthz`의 `CorpHealthCheck/1.0`은 정상 헬스체크입니다. HTTP 403/200/201 요청 3건에 공통으로 기록된 `user_agent` 값을 확인하세요."
+      ],
+      "reference_spl": "index=case_ir_01 sourcetype=\"ir01:apache_access\" | sort _time | table _time src_ip method uri status bytes_out user_agent"
     },
     {
       "id": "Q3",
       "phase": "memory_network",
-      "question": "내부 파일서버(srv-file01)에 정규 백업 시간 외 접근한 출발지 IP와 계정 조합을 입력하세요.",
-      "accepted_answers": ["<conceptual_placeholder>"],
+      "question": "[네트워크 패킷 카빙] `Wireshark` 또는 `tshark`로 `IR01_vmnet8_capture.pcap`에서 HTTP `POST /drop/upload?pkg=q4_payroll_pkg.zip` 본문을 추출(Export Objects)했을 때, 유출된 ZIP 파일의 크기(바이트)와 SHA-256 앞 16자리를 `크기 / 해시앞16자리` 형식으로 입력하세요. (예: `512 / 0123456789abcdef`)",
+      "accepted_answers": [
+        "418 / b12ca772fa81be8c",
+        "418/b12ca772fa81be8c",
+        "418 bytes / b12ca772fa81be8c",
+        "418 / b12ca772fa81be8cbd6639fd029f2fbb17b931f966c0bbdce7729dbe9a1d242e",
+        "418/b12ca772fa81be8cbd6639fd029f2fbb17b931f966c0bbdce7729dbe9a1d242e"
+      ],
       "match_type": "case_insensitive",
-      "recommended_tools": ["Splunk (SPL)", "VMware Workstation"],
+      "recommended_tools": [
+        "Wireshark",
+        "tshark",
+        "HxD"
+      ],
       "socratic_hints": [
-        "승인된 01:00~01:15 UTC 정기 백업 로그의 출발지 호스트와 시간대 외 이벤트를 비교하세요."
+        "Wireshark에서 `IR01_vmnet8_capture.pcap`을 열고 `File -> Export Objects -> HTTP` 메뉴(또는 `tshark -r IR01_vmnet8_capture.pcap --export-objects http,<출력폴더>`)로 HTTP 객체를 추출하세요.",
+        "추출된 `upload%3fpkg=q4_payroll_pkg.zip` 중 응답 JSON(31 bytes)이 아닌 실제 ZIP 파일(매직 바이트 `50 4B 03 04`)의 바이트 크기와 `Get-FileHash -Algorithm SHA256` 앞 16자리를 입력하세요."
       ]
     },
     {
       "id": "Q4",
-      "phase": "scope_remediation",
-      "question": "호스트·네트워크 교차 검증 결과 확인된 침해 영향 호스트 목록과 최우선 격리·패치 대상을 입력하세요.",
-      "accepted_answers": ["<conceptual_placeholder>"],
+      "phase": "memory_network",
+      "question": "[유출 범위 확정] `Q3`에서 카빙한 `q4_payroll_pkg.zip` 내부의 `q4_2026_payroll_confidential.csv`를 확인했을 때, 유출된 임직원은 총 몇 명이며 가장 높은 Q4 보너스 대상자의 사번(`EMP-XXXX`)은 무엇인가요? (`인원수 / 사번`, 예: `10 / EMP-9999`)",
+      "accepted_answers": [
+        "5 / EMP-1004",
+        "5/EMP-1004",
+        "5명 / EMP-1004",
+        "5명/EMP-1004",
+        "5, EMP-1004"
+      ],
       "match_type": "case_insensitive",
-      "recommended_tools": ["Splunk (SPL)", "Wireshark / tshark"],
+      "recommended_tools": [
+        "7-Zip",
+        "Wireshark"
+      ],
       "socratic_hints": [
-        "DMZ 웹서버와 내부 파일서버 간 이동 흔적을 기준으로 영향 호스트와 패치·설정 강화 대상을 정리하세요."
+        "카빙한 418바이트 ZIP 파일의 압축을 풀면 `q4_2026_payroll_confidential.csv`(368 bytes)가 나오며, 이는 `GET /api/v1/export` 응답 본문과 SHA-256이 완전히 일치합니다.",
+        "헤더 줄(`emp_id,full_name,...`)을 제외한 임직원 행 수와 `q4_bonus_krw`가 가장 큰 임원의 `emp_id`를 확인하세요."
       ]
+    },
+    {
+      "id": "Q5",
+      "phase": "disk_artifact",
+      "question": "[KAPE · Prefetch · Sysmon] `IR-01_ir01-wkstn01_kape.zip`의 Prefetch(`PECmd`)와 Splunk `ir01:sysmon`을 교차 분석했을 때, 워크스테이션(`win10-22h2-base`)에서 `10:06:17Z ~ 10:06:37Z` 초기 정찰 구간에 실행된 도구 4종(`systeminfo.exe`, `cmdkey.exe`, `netstat.exe`, `tasklist.exe`) 중 가장 마지막에 실행된 프로세스명(확장자 포함)은 무엇인가요?",
+      "accepted_answers": [
+        "tasklist.exe",
+        "C:\\Windows\\System32\\tasklist.exe"
+      ],
+      "match_type": "case_insensitive",
+      "recommended_tools": [
+        "PECmd",
+        "Splunk",
+        "Hayabusa"
+      ],
+      "socratic_hints": [
+        "7-Zip(`7za.exe x`)으로 `IR-01_ir01-wkstn01_kape.zip`을 해제한 뒤 `PECmd.exe -d <Prefetch폴더> --csv <출력폴더>`로 파싱하거나, Splunk에서 `index=case_ir_01 host=\"win10-22h2-base\" sourcetype=\"ir01:sysmon\" EventCode=1 | sort _time | table _time Image CommandLine`으로 `10:06Z`대 명령 순서를 확인하세요.",
+        "실행 순서는 `systeminfo.exe`(10:06:18) → `cmdkey.exe`(10:06:31) → `NETSTAT.EXE`(10:06:34) → 마지막 도구(10:06:37)입니다."
+      ],
+      "reference_spl": "index=case_ir_01 host=\"win10-22h2-base\" sourcetype=\"ir01:sysmon\" EventCode=1 (Image=\"*systeminfo*\" OR Image=\"*cmdkey*\" OR Image=\"*netstat*\" OR Image=\"*tasklist*\") | sort _time | table _time Image CommandLine"
+    },
+    {
+      "id": "Q6",
+      "phase": "disk_artifact",
+      "question": "[KAPE · 레지스트리 지속성] `IR-01_ir01-wkstn01_kape.zip` 내 `C\\Windows\\System32\\config\\DEFAULT` 하이브(`RECmd` 또는 `RegistryExplorer`)와 Splunk `EventCode=13`에서 확인되는 비인가 자동 실행(Run) 값 이름(Value Name)과 실행 대상 스크립트 파일명을 `값이름 / 스크립트파일명` 형식으로 입력하세요.",
+      "accepted_answers": [
+        "Atomic Red Team / finance_sync_worker.ps1",
+        "Atomic Red Team/finance_sync_worker.ps1",
+        "Atomic Red Team / C:\\Users\\Public\\staging\\finance_sync_worker.ps1",
+        "Atomic Red Team/C:\\Users\\Public\\staging\\finance_sync_worker.ps1"
+      ],
+      "match_type": "case_insensitive",
+      "recommended_tools": [
+        "RECmd",
+        "RegistryExplorer",
+        "rla",
+        "Splunk"
+      ],
+      "socratic_hints": [
+        "Splunk에서 `index=case_ir_01 sourcetype=\"ir01:sysmon\" EventCode=13 TargetObject=\"*CurrentVersion*Run*\" | table _time host Image TargetObject Payload`를 조회하세요. (`MsMpEng.exe`의 `WindowsDefender`는 정상 백신 이벤트입니다.)",
+        "`RECmd.exe -f <압축해제경로>\\C\\Windows\\System32\\config\\DEFAULT --kn Software\\Microsoft\\Windows\\CurrentVersion\\Run --nl false`를 실행하면 트랜잭션 로그(`DEFAULT.LOG1/2`)까지 반영된 값 이름과 `C:\\Users\\Public\\staging\\...` 스크립트 파일명을 확인할 수 있습니다."
+      ],
+      "reference_spl": "index=case_ir_01 sourcetype=\"ir01:sysmon\" EventCode=13 TargetObject=\"*CurrentVersion*Run*\" Image!=\"*MsMpEng.exe\" | table _time host Image TargetObject Payload"
+    },
+    {
+      "id": "Q7",
+      "phase": "memory_network",
+      "question": "[메모리 포렌식] `Volatility 3`(`windows.cmdline`)로 휘발성 메모리 덤프 `IR01_ir01-wkstn01.dmp`를 분석했을 때, `Q6`에서 확인한 지속성 스크립트(`C:\\Users\\Public\\staging\\...`)를 실제로 메모리에 상주 실행 중인 `powershell.exe` 프로세스의 PID는 몇 번인가요?",
+      "accepted_answers": [
+        "5360"
+      ],
+      "match_type": "exact",
+      "recommended_tools": [
+        "Volatility 3"
+      ],
+      "socratic_hints": [
+        "PowerShell에서 `D:\\Tools\\volatility3\\vol.exe -f \"D:\\DFIR-Platform\\evidence-vault\\IR-01\\IR01_ir01-wkstn01.dmp\" windows.cmdline | Select-String \"finance_sync_worker\"` 명령을 실행하세요.",
+        "출력 줄의 첫 번째 열 숫자가 해당 상주 `powershell.exe` 프로세스의 PID입니다."
+      ]
+    },
+    {
+      "id": "Q8",
+      "phase": "scope_remediation",
+      "question": "[다중 호스트 확산 범위] `10:08Z`대에 내부 정산 서버(`winserver2022-b` / `ir01-srvfile01`)에서도 추가 정찰이 수행되었습니다. Splunk `case_ir_01`과 서버 KAPE 트리아지에서 확인되는 Windows 방화벽 규칙 전체 조회 명령(MITRE T1016)에 사용된 내장 실행 파일명(확장자 포함)은 무엇인가요?",
+      "accepted_answers": [
+        "netsh.exe",
+        "C:\\Windows\\System32\\netsh.exe"
+      ],
+      "match_type": "case_insensitive",
+      "recommended_tools": [
+        "Splunk",
+        "Hayabusa"
+      ],
+      "socratic_hints": [
+        "Splunk에서 `index=case_ir_01 host=\"winserver2022-b\" sourcetype=\"ir01:sysmon\" EventCode=1 (CommandLine=\"*firewall*\" OR CommandLine=\"*service-list*\") | sort _time | table _time Image CommandLine`을 실행해 보세요.",
+        "`advfirewall firewall show rule name=all` 인자를 받아 실행된 Windows 기본 네트워크 설정 도구의 실행 파일명(`xxx.exe`)을 입력하세요."
+      ],
+      "reference_spl": "index=case_ir_01 host=\"winserver2022-b\" sourcetype=\"ir01:sysmon\" EventCode=1 (CommandLine=\"*firewall*\" OR CommandLine=\"*service-list*\") | sort _time | table _time Image CommandLine"
     }
   ],
   "detection_rules": [
     {
       "id": "DET-01",
-      "title": "DMZ 웹서버 경로 탐색 이상 요청 탐지 (404 스캐너 배제)",
+      "title": "내부 정산 포털 비인가 관리자 탐색·기밀 원장 조회·압축 업로드 탐지",
       "splunk_index": "case_ir_01",
-      "mitre_technique": "Initial Access",
-      "objective": "정상 헬스체크 및 일반 404 스캔 트래픽을 제외하고 dmz-web01의 비정상 접근 이벤트를 식별하는 SPL 조건을 작성합니다.",
-      "baseline_gap": "기존 기본 룰은 Windows 호스트 프로세스 중심이라 DMZ 웹서버 경로 정규화 우회 시도를 탐지하지 못합니다.",
-      "match_field": "event_uid",
-      "expected_malicious_values": ["<conceptual_placeholder>"],
-      "benign_red_herring_values": ["<conceptual_placeholder>"],
+      "mitre_technique": "T1041",
+      "objective": "`sourcetype=\"ir01:apache_access\"` 로그에서 `Q2`에서 식별한 비인가 클라이언트가 발생시킨 3건의 악성 요청(`/admin/export-config` 403, 기밀 원장 `/api/v1/export` 200, 압축 파일 `/drop/upload` 201)을 모두 정탐하고, 정상 `/healthz` 헬스체크 2건은 오탐 0건으로 제외하세요.",
+      "baseline_gap": "기존 100 MiB 대용량 급증 탐지 룰(DFIR-NET-T1041)은 수백 바이트 단위의 기밀 CSV 반출 및 압축 파일 HTTP POST 업로드 같은 소용량 내부망 반출을 전혀 탐지하지 못합니다.",
+      "match_field": "uri",
+      "expected_malicious_values": [
+        "/admin/export-config",
+        "/api/v1/export?ledger=q4_2026_payroll_confidential",
+        "/drop/upload?pkg=q4_payroll_pkg.zip"
+      ],
+      "benign_red_herring_values": [
+        "/healthz"
+      ],
       "max_false_positives": 0,
       "min_recall": 1.0,
-      "reference_spl": "<conceptual_placeholder>",
-      "starter_hint": "index=case_ir_01 에서 sourcetype과 status, uri 분포를 먼저 집계해 정상 요청과 분리하세요."
+      "reference_spl": "index=case_ir_01 sourcetype=\"ir01:apache_access\" user_agent=\"FinanceSync-Client/2.4\" uri!=\"/healthz\" | table _time host src_ip method uri status bytes_out user_agent",
+      "starter_hint": "`index=case_ir_01 sourcetype=\"ir01:apache_access\"`에서 `uri!=\"/healthz\"` 조건과 비인가 `user_agent` 조건을 결합하고, `table` 출력에 `uri` 컬럼을 포함하세요."
     },
     {
       "id": "DET-02",
-      "title": "서비스 계정 기준선 이탈 원격 접근 탐지",
+      "title": "비표준 Run 키 지속성(reg.exe) · 숨김 워커 실행 · 예약 작업 생성 시도 탐지",
       "splunk_index": "case_ir_01",
-      "mitre_technique": "Lateral Movement",
-      "objective": "정규 백업 시간창 및 승인 관리 호스트의 정상 작업을 제외하고 svc_backup의 비정상 내부 접근을 탐지합니다.",
-      "baseline_gap": "단순 계정명 기반 탐지는 매일 수행되는 정상 백업 작업에서 다량의 오탐을 발생시킵니다.",
-      "match_field": "event_uid",
-      "expected_malicious_values": ["<conceptual_placeholder>"],
-      "benign_red_herring_values": ["<conceptual_placeholder>"],
+      "mitre_technique": "T1547.001",
+      "objective": "70,418건의 전체 이벤트에서 워크스테이션 지속성 관련 Sysmon 핵심 이벤트 3건(`Q6`·`Q7`에서 확인한 숨김 상주 워커 PowerShell 실행 1건, `reg.exe`의 `CurrentVersion\\Run` 레지스트리 값 기록 EventCode=13 1건, `schtasks.exe /Create` 시도 1건)을 모두 정탐하되, 정상 `MsMpEng.exe` Windows Defender Run 키 이벤트와 승인된 `certutil.exe` 작업은 오탐 0건으로 걸러내세요.",
+      "baseline_gap": "단순히 `TargetObject=\"*Run*\"`만 감시하면 `MsMpEng.exe`의 정상 Windows Defender 이벤트가 오탐으로 다량 발생하며, PowerShell `-enc`만 감시하는 기본 룰은 `-File` 숨김 워커 실행과 `reg.exe` Run 키 등록을 놓칩니다.",
+      "match_field": "TimeCreated",
+      "expected_malicious_values": [
+        "2026-12-12T10:07:01.948697Z",
+        "2026-12-12T10:07:20.181553Z",
+        "2026-12-12T10:07:24.679999Z"
+      ],
+      "benign_red_herring_values": [
+        "2026-12-12T10:05:13.445236Z",
+        "2026-12-12T09:59:31.935265Z",
+        "2026-12-12T06:07:43.604613Z",
+        "2026-12-12T10:05:09.903720Z",
+        "2026-12-12T10:05:20.141697Z"
+      ],
       "max_false_positives": 0,
       "min_recall": 1.0,
-      "reference_spl": "<conceptual_placeholder>",
-      "starter_hint": "출발지 호스트와 시간대 조건을 조합해 정상 백업 이벤트를 배제하세요."
+      "reference_spl": "index=case_ir_01 sourcetype=\"ir01:sysmon\" ((EventCode=1 Image=\"*\\\\powershell.exe\" CommandLine=\"*finance_sync_worker.ps1*\") OR (EventCode=13 Image=\"*\\\\reg.exe\" TargetObject=\"*\\\\CurrentVersion\\\\Run\\\\*\") OR (EventCode=1 Image=\"*\\\\schtasks.exe\" CommandLine=\"*/Create*\")) | table _time TimeCreated host EventCode Image CommandLine TargetObject",
+      "starter_hint": "`index=case_ir_01 sourcetype=\"ir01:sysmon\"`에서 3가지 조건(`EventCode=1` 숨김 워커 `powershell.exe`, `EventCode=13` `reg.exe`의 `CurrentVersion\\\\Run` 기록, `EventCode=1` `schtasks.exe`의 `*/Create*`)을 `OR`로 묶고 `table`에 반드시 `TimeCreated` 필드를 포함하세요. (`case_ir_01`은 JSON 자동 추출이 활성화되어 있어 `| spath`를 넣지 않는 편이 깔끔합니다.)"
+    },
+    {
+      "id": "DET-03",
+      "title": "다중 호스트(워크스테이션 · 내부 서버) OS 내장 도구 연쇄 정찰 행위 탐지",
+      "splunk_index": "case_ir_01",
+      "mitre_technique": "T1082",
+      "objective": "워크스테이션(`win10-22h2-base`)과 내부 서버(`winserver2022-b`) 양쪽에서 발생한 핵심 정찰 프로세스 5건(`Q5`의 단말 정찰 도구 4종 및 `Q8`에서 확인한 내부 서버 방화벽 전체 규칙 조회 명령 1건)을 모두 정탐하되, 정상 `certutil.exe -hashfile`(업무·CHG-2026-4102), `ipconfig.exe`, 사후 대응 `kape.exe`는 오탐 0건으로 제외하세요.",
+      "baseline_gap": "단일 호스트 단위 또는 일반 LOLBIN(`certutil.exe` 등) 포괄 룰은 정상 운영 업무(`CHG-2026-4102`)에서 대량 오탐을 유발하거나 내부 서버 측 방화벽 정찰을 놓칩니다.",
+      "match_field": "TimeCreated",
+      "expected_malicious_values": [
+        "2026-12-12T10:06:18.346682Z",
+        "2026-12-12T10:06:31.645285Z",
+        "2026-12-12T10:06:34.175748Z",
+        "2026-12-12T10:06:37.290682Z",
+        "2026-12-12T10:08:06.644431Z"
+      ],
+      "benign_red_herring_values": [
+        "2026-12-12T10:05:09.903720Z",
+        "2026-12-12T10:05:20.141697Z"
+      ],
+      "max_false_positives": 0,
+      "min_recall": 1.0,
+      "reference_spl": "index=case_ir_01 sourcetype=\"ir01:sysmon\" EventCode=1 ((Image=\"*\\\\systeminfo.exe\") OR (Image=\"*\\\\cmdkey.exe\" CommandLine=\"*/list*\") OR (Image=\"*\\\\NETSTAT.EXE\" CommandLine=\"*-ano*\") OR (Image=\"*\\\\tasklist.exe\") OR (Image=\"*\\\\netsh.exe\" CommandLine=\"*advfirewall*show*rule*\")) | table _time TimeCreated host EventCode Image CommandLine",
+      "starter_hint": "`index=case_ir_01 sourcetype=\"ir01:sysmon\" EventCode=1`에서 단말 정찰 4종(`systeminfo.exe`, `cmdkey.exe /list`, `NETSTAT.EXE -ano`, `Q5` 마지막 도구)과 내부 서버 방화벽 조회(`Q8` 실행 파일의 `advfirewall*show*rule*`) 조건을 `OR`로 결합하고 `table`에 반드시 `TimeCreated` 컬럼을 남기세요."
     }
   ],
   "remediation_rubric": {
-    "containment_must_include": ["<conceptual_placeholder>"],
-    "eradication_must_include": ["<conceptual_placeholder>"],
-    "recovery_and_lessons": ["<conceptual_placeholder>"]
+    "containment_must_include": [
+      "ir01-wkstn01",
+      "ir01-srvfile01",
+      "5360",
+      "18080"
+    ],
+    "eradication_must_include": [
+      "Atomic Red Team",
+      "finance_sync_worker.ps1",
+      "q4_payroll_pkg.zip"
+    ],
+    "recovery_and_lessons": [
+      "q4_2026_payroll_confidential.csv",
+      "EMP-1004",
+      "FinanceSync-Client/2.4",
+      "netsh"
+    ]
   }
 }

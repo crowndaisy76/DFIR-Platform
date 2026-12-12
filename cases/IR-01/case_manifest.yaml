@@ -1,81 +1,143 @@
 case_id: IR-01
-title: "DMZ Apache 웹서버 경로 탐색(CVE-2021-42013) 및 내부 파일서버 침해 대응"
+title: 재무 워크스테이션(ir01-wkstn01) 비인가 정찰·지속성 확보 및 내부 정산 서버(ir01-srvfile01) 기밀 원장 반출 사고
 track: enterprise-ir
 difficulty: intermediate
-status: draft
-created_at: "2026-12-12"
+status: ready
+created_at: '2026-12-12'
+acquisition_mode: hybrid
 based_on_real_world: true
-public_cves:
-  - CVE-2021-42013
+public_cves: []
 delivery_modes:
   offline_evidence: true
   live_vm_instance: true
   live_splunk: true
-acquisition_mode: live_acquisition
-live_acquisition_guide:
-  working_dir: "C:\\dfir-hot\\active-analysis\\IR-01"
-  collection_tools:
-    - KAPE
-    - FTK Imager
-    - vmss2core
-    - Volatility 3
-    - Wireshark / tshark
-  recommended_steps:
-    - "우측 VM 인스턴스 패널에서 ir01-srvfile01 Linked Clone을 생성·시작한 뒤 VMware 콘솔 또는 RDP로 접속합니다."
-    - "라이브 VM 내부에서 KAPE 또는 FTK Imager로 주요 Windows 아티팩트($MFT, EVTX, Prefetch, Registry)를 C:\\dfir-hot\\active-analysis\\IR-01에 수집합니다."
-    - "우측 VM 패널의 'RAM 채증' 버튼(또는 vmss2core)으로 휘발성 메모리 덤프(.dmp)를 C:\\dfir-hot\\staging\\IR-01에 확보하고 MD5/SHA-256 해시를 기록합니다."
-    - "수집한 EVTX·Sysmon·웹 로그를 필요 시 ingest_logs.py로 Splunk(case_ir_01)에 적재하고, Volatility 3·Wireshark와 교차 분석합니다."
-  splunk_ingest_hint: "python lab/orchestrator/ingest_logs.py --index case_ir_01 --source C:\\dfir-hot\\active-analysis\\IR-01 --create-index"
 tools_used:
-  - Splunk (SPL)
-  - Wireshark / tshark
-  - VMware Workstation
+- Splunk
+- Wireshark
+- tshark
+- KAPE
+- PECmd
+- LECmd
+- RECmd
+- RegistryExplorer
+- rla
+- Hayabusa
+- Volatility 3
+- Autoruns64
 mitre_attack:
   tactics:
-    - Initial Access
-    - Lateral Movement
-    - Exfiltration
+  - Discovery
+  - Collection
+  - Persistence
+  - Exfiltration
   techniques:
-    - Exploit Public-Facing Application
-    - Valid Accounts
-    - Exfiltration Over Web Service
+  - T1082
+  - T1087.001
+  - T1049
+  - T1057
+  - T1560.001
+  - T1041
+  - T1547.001
+  - T1053.005
+  - T1007
+  - T1016
 evidence_artifacts:
-  - id: EV-01
-    type: linux_uac
-    filename: IR01_dmz_web01_triage.tar.gz
-    size_bytes: 725
-    md5: 8e8577c915f9cf8bc58465e6a0b2f766
-    sha256: 2126ecd9d73cb233c297087d41ffdcff78aa01f34b1fbcef702784df04e6612e
-    storage:
-      warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_dmz_web01_triage.tar.gz
-      gdrive_file_id: ""
-  - id: EV-02
-    type: pcap
-    filename: IR01_dmz_net.pcap
-    size_bytes: 946
-    md5: c808944356838f6cd5b0dfcd9cf6a57a
-    sha256: 789eef6d54e60b9d250bf978bb6b85d20e2d097ba271be2b3ee7024ea8dce2e9
-    storage:
-      warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_dmz_net.pcap
-      gdrive_file_id: ""
+- id: ev-001
+  type: pcap
+  filename: IR01_vmnet8_capture.pcap
+  size_bytes: 1747163
+  md5: 64d417d9f523777c4e7496f567b6fb0d
+  sha256: a0c0e9c6e8ded7807af1d2c44c04f0aca996946e68ed0a23b5af59da1ed710c3
+  recommended_tools:
+  - Wireshark
+  - tshark
+  storage:
+    warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_vmnet8_capture.pcap
+    gdrive_file_id: ''
+- id: ev-002
+  type: memory_dump
+  filename: IR01_ir01-wkstn01.dmp
+  size_bytes: 4294975488
+  md5: f1663e8f638c6180e3c8b63697c5bb3a
+  sha256: e2fc17e98a81e773479552eb17860db34b2c9b47b26aa1be6243ee3aca57ff2d
+  recommended_tools:
+  - Volatility 3
+  storage:
+    warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_ir01-wkstn01.dmp
+    gdrive_file_id: ''
+- id: ev-003
+  type: kape_triage
+  filename: IR-01_ir01-wkstn01_kape.zip
+  size_bytes: 25508882
+  md5: 3f9d23feb82171382093a28fc79e86bb
+  sha256: 6975c5825231cd3010243c3a375721ede77fe4bea45232e98bd2d5611304d9c2
+  recommended_tools:
+  - PECmd
+  - LECmd
+  - RECmd
+  - RegistryExplorer
+  - rla
+  - Hayabusa
+  storage:
+    warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR-01_ir01-wkstn01_kape.zip
+    gdrive_file_id: ''
+- id: ev-004
+  type: kape_triage
+  filename: IR-01_ir01-srvfile01_kape.zip
+  size_bytes: 22158385
+  md5: a31410855d41ea93ef2778c9b03fd341
+  sha256: b79995b27a21fa79ae83dfd04a77ee1d48f36ebd85ceddb8e500977387981f19
+  recommended_tools:
+  - Hayabusa
+  - RegistryExplorer
+  - Splunk
+  storage:
+    warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR-01_ir01-srvfile01_kape.zip
+    gdrive_file_id: ''
+- id: ev-005
+  type: misc
+  filename: IR01_srvfile01_access.log
+  size_bytes: 669
+  md5: 23d6a10eae3c2822814aa354bfe7641c
+  sha256: 501660c5c0e4ea8a530287d1468cdd1e58f1ee2a6197b4c99dea49d4962cc24a
+  recommended_tools:
+  - Splunk
+  - Wireshark
+  storage:
+    warm_path: D:\DFIR-Platform\evidence-vault\IR-01\IR01_srvfile01_access.log
+    gdrive_file_id: ''
 live_environment:
   splunk:
     index: case_ir_01
     time_range_utc:
-      earliest: "2026-12-12T00:00:00Z"
-      latest: "2026-12-12T06:00:00Z"
+      earliest: '2026-12-12T09:58:14Z'
+      latest: '2026-12-12T10:36:26Z'
   vm_instances:
-    - name: ir01-srvfile01
-      os: windows
-      role: Internal Windows Server 2022 File Server (Base Monitored Lab)
-      template_id: winserver2022-base
-      golden_image:
-        vmware_vmx: D:\DFIR-Platform\base-templates\winserver2022-base\winserver2022-base.vmx
-        snapshot_name: clean-monitored
-      resources:
-        vcpu: 2
-        ram_mb: 4096
-      access:
-        protocol: rdp
-        credentials_hint: "dfiradmin / DfirLab2026! (D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt)"
-      active_persistence: false
+  - name: ir01-wkstn01
+    os: windows
+    role: 재무팀 분석가 워크스테이션 (Windows 10 Enterprise 22H2, 최초 침해 및 정찰·지속성·스테이징 호스트)
+    template_id: ir01-wkstn01
+    golden_image:
+      vmware_vmx: D:\DFIR-Platform\golden-images\IR-01\ir01-wkstn01\ir01-wkstn01.vmx
+      snapshot_name: post-incident
+    resources:
+      vcpu: 2
+      ram_mb: 4096
+    access:
+      protocol: rdp
+      credentials_hint: "로컬 계정 dfiradmin (비밀번호는 D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt의 win10-22h2-base 항목 참조)"
+    active_persistence: true
+  - name: ir01-srvfile01
+    os: windows
+    role: 내부 파일·정산 포털 서버 (Windows Server 2022, 포트 18080 정산 API 및 재무 공유 서버)
+    template_id: ir01-srvfile01
+    golden_image:
+      vmware_vmx: D:\DFIR-Platform\golden-images\IR-01\ir01-srvfile01\ir01-srvfile01.vmx
+      snapshot_name: post-incident
+    resources:
+      vcpu: 2
+      ram_mb: 4096
+    access:
+      protocol: rdp
+      credentials_hint: "로컬 계정 dfiradmin (비밀번호는 D:\\DFIR-Platform\\base-templates\\LOCAL_CREDENTIALS.txt의 winserver2022-base 항목 참조)"
+    active_persistence: false

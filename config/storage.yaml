@@ -110,6 +110,7 @@ tooling:
     sqlite_browser: 'C:\Program Files\DB Browser for SQLite\DB Browser for SQLite.exe'
     wireshark_exe: 'C:\Program Files\Wireshark\Wireshark.exe'
     tshark_exe: 'C:\Program Files\Wireshark\tshark.exe'
+    editcap_exe: 'C:\Program Files\Wireshark\editcap.exe'
   reversing:
     ida_pro_exe: 'D:\Tools\IDA-Pro-9.1\ida.exe'
     idat_exe: 'D:\Tools\IDA-Pro-9.1\idat.exe'

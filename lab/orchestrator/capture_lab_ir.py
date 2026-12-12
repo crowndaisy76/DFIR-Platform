@@ -626,6 +626,249 @@ def stage_external_file(
     }
 
 
+GUEST_WIN_PCAP_DIR = r"C:\Windows\Temp\dfir_pcap"
+GUEST_LINUX_PCAP_DIR = "/tmp/dfir_pcap"
+DEFAULT_PCAP_SUBNETS = ("10.10.10.0/24", "192.168.213.0/24")
+SAFE_CIDR_RE = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}/(?:[0-9]|[12][0-9]|3[0-2])$")
+
+
+def _validate_pcap_subnets(subnets: Sequence[str] | None) -> tuple[str, ...]:
+    if subnets is None:
+        return DEFAULT_PCAP_SUBNETS
+    validated: list[str] = []
+    for raw in subnets:
+        cidr = str(raw).strip()
+        if not cidr:
+            continue
+        if not SAFE_CIDR_RE.fullmatch(cidr):
+            raise PlatformError(f"Unsafe or invalid IPv4 CIDR for PCAP filter: {raw!r}")
+        octets = [int(o) for o in cidr.split("/")[0].split(".")]
+        if any(o > 255 for o in octets):
+            raise PlatformError(f"Invalid IPv4 octet in PCAP filter: {raw!r}")
+        validated.append(cidr)
+    return tuple(validated)
+
+
+def start_guest_pcap(
+    cfg: Config,
+    vmx: str | Path,
+    os_family: str,
+    user: str,
+    password: str,
+    *,
+    subnets: Sequence[str] | None = DEFAULT_PCAP_SUBNETS,
+) -> dict[str, Any]:
+    """Start zero-Npcap kernel packet capture inside a running guest (Windows pktmon / Linux tcpdump).
+
+    When ``subnets`` is non-empty (default: isolated VMware subnets VMnet8/VMnet1), kernel-level
+    filtering limits capture to traffic where BOTH source and destination belong to the isolated lab
+    subnets, preventing Windows Update / external CDN traffic from overflowing ETW buffers.
+    """
+    if os_family not in VALID_OS:
+        raise PlatformError(f"Unsupported os_family for guest PCAP: {os_family!r}")
+    resolved_pw = _resolve_password(password)
+    if not user or not resolved_pw:
+        raise PlatformError("Guest credentials are required for guest PCAP capture")
+    vmx_file = vmx_path(cfg, vmx)
+    filter_subnets = _validate_pcap_subnets(subnets)
+
+    if os_family == "windows":
+        filter_cmds = " ".join(
+            f"& C:\\Windows\\System32\\pktmon.exe filter add LabNet{idx} -i {cidr} {cidr} | Out-Null;"
+            for idx, cidr in enumerate(filter_subnets)
+        )
+        ps_start = (
+            "$ErrorActionPreference = 'Continue'; "
+            f"$d = '{GUEST_WIN_PCAP_DIR}'; "
+            "New-Item -ItemType Directory -Force -Path $d | Out-Null; "
+            "cmd.exe /c 'C:\\Windows\\System32\\pktmon.exe stop >nul 2>&1'; "
+            "cmd.exe /c 'C:\\Windows\\System32\\pktmon.exe filter remove >nul 2>&1'; "
+            f"{filter_cmds} "
+            "Remove-Item (Join-Path $d 'capture.*') -Force -ErrorAction SilentlyContinue; "
+            "$etl = Join-Path $d 'capture.etl'; "
+            "& C:\\Windows\\System32\\pktmon.exe start --capture --comp nics --pkt-size 0 "
+            "--log-mode circular --file-size 256 --file-name $etl | Out-Null; "
+            "if ($LASTEXITCODE -ne 0) { Write-Error \"pktmon start failed ($LASTEXITCODE)\"; exit $LASTEXITCODE }"
+        )
+        _vmrun_guest(
+            cfg,
+            user,
+            resolved_pw,
+            "runProgramInGuest",
+            vmx_file,
+            POWERSHELL_GUEST_EXE,
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "RemoteSigned",
+            "-Command",
+            ps_start,
+            timeout=120,
+        )
+        return {
+            "engine": "windows_pktmon",
+            "vmx": str(vmx_file),
+            "subnets": list(filter_subnets),
+            "started_utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+
+    bpf = ""
+    if filter_subnets:
+        clauses = " or ".join(f"(src net {cidr} and dst net {cidr})" for cidr in filter_subnets)
+        bpf = f" {shlex.quote(clauses)}"
+    sh_start = (
+        f"mkdir -p {GUEST_LINUX_PCAP_DIR} && rm -f {GUEST_LINUX_PCAP_DIR}/capture.pcap {GUEST_LINUX_PCAP_DIR}/tcpdump.pid && "
+        f"(nohup tcpdump -i any -s 0 -w {GUEST_LINUX_PCAP_DIR}/capture.pcap{bpf} >/dev/null 2>&1 & echo $! > {GUEST_LINUX_PCAP_DIR}/tcpdump.pid)"
+    )
+    _vmrun_guest(cfg, user, resolved_pw, "runProgramInGuest", vmx_file, "/bin/sh", "-c", sh_start, timeout=60)
+    return {
+        "engine": "linux_tcpdump",
+        "vmx": str(vmx_file),
+        "subnets": list(filter_subnets),
+        "started_utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
+def stop_and_retrieve_guest_pcap(
+    cfg: Config,
+    vmx: str | Path,
+    case_id: str,
+    os_family: str,
+    user: str,
+    password: str,
+    *,
+    dest_name: str | None = None,
+) -> dict[str, Any]:
+    """Stop guest kernel PCAP capture, convert to standard .pcap (pktmon etl2pcap + editcap), stage & hash."""
+    if os_family not in VALID_OS:
+        raise PlatformError(f"Unsupported os_family for guest PCAP: {os_family!r}")
+    resolved_pw = _resolve_password(password)
+    if not user or not resolved_pw:
+        raise PlatformError("Guest credentials are required for guest PCAP retrieval")
+
+    vmx_file = vmx_path(cfg, vmx)
+    safe_case = _validate_safe_name(case_id, "case_id")
+    target_name = dest_name or f"{safe_case}_vmnet8_capture.pcap"
+    check_space(cfg)
+    stage_dir = acquire.staging(cfg, safe_case)
+    dest_pcap = acquire.fresh(child(stage_dir, target_name))
+
+    try:
+        if os_family == "windows":
+            ps_stop = (
+                "$ErrorActionPreference = 'Continue'; "
+                f"$d = '{GUEST_WIN_PCAP_DIR}'; "
+                "$etl = Join-Path $d 'capture.etl'; "
+                "$pcapng = Join-Path $d 'capture.pcapng'; "
+                "cmd.exe /c 'C:\\Windows\\System32\\pktmon.exe stop >nul 2>&1'; "
+                "Start-Sleep -Seconds 2; "
+                "if (-not (Test-Path -LiteralPath $etl)) { Write-Error 'pktmon capture.etl missing'; exit 2 }; "
+                "& C:\\Windows\\System32\\pktmon.exe etl2pcap $etl --out $pcapng | Out-Null; "
+                "if (-not (Test-Path -LiteralPath $pcapng)) { Write-Error 'pktmon etl2pcap did not produce capture.pcapng'; exit 3 }"
+            )
+            _vmrun_guest(
+                cfg,
+                user,
+                resolved_pw,
+                "runProgramInGuest",
+                vmx_file,
+                POWERSHELL_GUEST_EXE,
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "RemoteSigned",
+                "-Command",
+                ps_stop,
+                timeout=300,
+            )
+            with tempfile.TemporaryDirectory(prefix="dfir-pcap-conv-") as tmp:
+                local_pcapng = Path(tmp) / "capture.pcapng"
+                _vmrun_guest(
+                    cfg,
+                    user,
+                    resolved_pw,
+                    "copyFileFromGuestToHost",
+                    vmx_file,
+                    rf"{GUEST_WIN_PCAP_DIR}\capture.pcapng",
+                    local_pcapng,
+                    timeout=300,
+                )
+                try:
+                    editcap = cfg.tool("editcap_exe", names=("editcap.exe", "editcap"))
+                except PlatformError:
+                    editcap = None
+                if editcap and target_name.lower().endswith(".pcap"):
+                    run([editcap, "-F", "pcap", str(local_pcapng), str(dest_pcap)], timeout=180)
+                else:
+                    shutil.copy2(local_pcapng, dest_pcap)
+        else:
+            sh_stop = (
+                f"if [ -f {GUEST_LINUX_PCAP_DIR}/tcpdump.pid ]; then "
+                f"kill -INT $(cat {GUEST_LINUX_PCAP_DIR}/tcpdump.pid) 2>/dev/null || true; sleep 1; fi; "
+                f"test -s {GUEST_LINUX_PCAP_DIR}/capture.pcap"
+            )
+            _vmrun_guest(cfg, user, resolved_pw, "runProgramInGuest", vmx_file, "/bin/sh", "-c", sh_stop, timeout=60)
+            _vmrun_guest(
+                cfg,
+                user,
+                resolved_pw,
+                "copyFileFromGuestToHost",
+                vmx_file,
+                f"{GUEST_LINUX_PCAP_DIR}/capture.pcap",
+                dest_pcap,
+                timeout=300,
+            )
+    finally:
+        try:
+            if os_family == "windows":
+                _vmrun_guest(
+                    cfg,
+                    user,
+                    resolved_pw,
+                    "runProgramInGuest",
+                    vmx_file,
+                    POWERSHELL_GUEST_EXE,
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "RemoteSigned",
+                    "-Command",
+                    f"Remove-Item -LiteralPath '{GUEST_WIN_PCAP_DIR}' -Recurse -Force -ErrorAction SilentlyContinue",
+                    timeout=60,
+                    accepted=(0, 1),
+                )
+            else:
+                _vmrun_guest(
+                    cfg,
+                    user,
+                    resolved_pw,
+                    "runProgramInGuest",
+                    vmx_file,
+                    "/bin/rm",
+                    "-rf",
+                    GUEST_LINUX_PCAP_DIR,
+                    timeout=60,
+                    accepted=(0, 1),
+                )
+        except PlatformError:
+            pass
+
+    if not dest_pcap.is_file() or dest_pcap.stat().st_size == 0:
+        dest_pcap.unlink(missing_ok=True)
+        raise PlatformError(f"Guest PCAP capture missing or empty: {dest_pcap}")
+
+    fp = fingerprint(dest_pcap)
+    return {
+        "id": f"ev-{_safe_label(vmx_file.stem)}-pcap",
+        "type": "pcap",
+        "filename": dest_pcap.name,
+        "size_bytes": fp["size_bytes"],
+        "md5": fp["md5"],
+        "sha256": fp["sha256"],
+        "staged_path": str(dest_pcap),
+        "engine": "windows_pktmon" if os_family == "windows" else "linux_tcpdump",
+    }
+
+
 def update_images_catalog(cfg: Config, entry: dict[str, Any], os_family: str) -> Path:
     """Atomically and idempotently insert or update a VM entry in images_catalog.yaml."""
     if os_family not in VALID_OS:

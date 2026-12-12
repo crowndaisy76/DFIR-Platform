@@ -912,8 +912,9 @@ def _hec_payload(event_record: dict, index: str) -> dict:
         "host": event_record["host"],
         "event": event_record["event"],
     }
-    if event_record.get("time") is not None:
-        body["time"] = event_record["time"]
+    ts = event_record.get("time")
+    if ts is not None and isinstance(ts, (int, float)) and math.isfinite(float(ts)) and 0 < float(ts) < 4102444800:
+        body["time"] = ts
     return body
 
 

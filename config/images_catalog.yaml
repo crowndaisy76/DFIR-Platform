@@ -1,7 +1,7 @@
 schema_version: 1
 verified_utc: '2026-12-06T09:16:30+00:00'
-size_definition: GB = 10^9 bytes. VM and AVD sizes sum logical file lengths in their folders, including snapshots; sparse files
-  may use less physical space.
+size_definition: GB = 10^9 bytes. VM and AVD sizes sum logical file lengths in their
+  folders, including snapshots; sparse files may use less physical space.
 roots:
 - D:\VMs
 - D:\VM Images
@@ -202,8 +202,9 @@ windows:
   snapshot_count: 2
   linked_clone_ready: true
   linked_clone_smoke_test: pass
-  notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997). Linked boot, VMware Tools and guest
-    IP verified. Suspended clone verified with vmss2core -W8 and Volatility 3 windows.info.
+  notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997).
+    Linked boot, VMware Tools and guest IP verified. Suspended clone verified with
+    vmss2core -W8 and Volatility 3 windows.info.
 - id: winserver2022-base
   os_family: windows
   os_version: Windows Server 2022 Standard Evaluation (Desktop Experience)
@@ -222,8 +223,9 @@ windows:
   snapshot_count: 2
   linked_clone_ready: true
   linked_clone_smoke_test: pass
-  notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997). Linked boot, VMware Tools and guest
-    IP verified. Suspended clone verified with vmss2core -W8 and Volatility 3 windows.info.
+  notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997).
+    Linked boot, VMware Tools and guest IP verified. Suspended clone verified with
+    vmss2core -W8 and Volatility 3 windows.info.
 - id: win11-25h2-base
   os_family: windows
   os_version: Windows 11 25H2 Pro
@@ -242,8 +244,8 @@ windows:
   snapshot_count: 2
   linked_clone_ready: true
   linked_clone_smoke_test: pass
-  notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997). Linked boot, VMware Tools and guest
-    IP verified.
+  notes: Powered off. Monitored snapshot includes Sysmon and Splunk UF (10.10.10.1:9997).
+    Linked boot, VMware Tools and guest IP verified.
 - id: ir00-wkstn01
   os_family: windows
   os_version: Windows 10 Enterprise 22H2 (IR-00 Post-Incident Golden)
@@ -261,7 +263,42 @@ windows:
   snapshot_count: 1
   linked_clone_ready: true
   linked_clone_smoke_test: pass
-  notes: Standalone post-incident golden VM for Stage 0 walkthrough case IR-00 (contains live persistence Run key, LNK artifact, Prefetch, and EVTX).
+  notes: Standalone post-incident golden VM for Stage 0 walkthrough case IR-00 (contains
+    live persistence Run key, LNK artifact, Prefetch, and EVTX).
+- id: ir01-wkstn01
+  os_family: windows
+  os_version: Windows (IR-01 Post-Incident Golden)
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\DFIR-Platform\golden-images\IR-01\ir01-wkstn01\ir01-wkstn01.vmx
+  size_gb: 16.49355
+  size_bytes: 16493549693
+  guest_os: windows9-64
+  ram_mib: 4096
+  vcpus: 2
+  base_snapshot: post-incident
+  snapshot_names:
+  - post-incident
+  snapshot_count: 1
+  linked_clone_ready: true
+  notes: Standalone post-incident golden VM for case IR-01.
+- id: ir01-srvfile01
+  os_family: windows
+  os_version: Windows (IR-01 Post-Incident Golden)
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\DFIR-Platform\golden-images\IR-01\ir01-srvfile01\ir01-srvfile01.vmx
+  size_gb: 15.527811
+  size_bytes: 15527811234
+  guest_os: windows2019srvNext-64
+  ram_mib: 4096
+  vcpus: 2
+  base_snapshot: post-incident
+  snapshot_names:
+  - post-incident
+  snapshot_count: 1
+  linked_clone_ready: true
+  notes: Standalone post-incident golden VM for case IR-01.
 linux:
 - id: linux-debian12
   os_family: linux
@@ -276,8 +313,9 @@ linux:
   linked_clone_ready: true
   notes: Powered off. clean-base verified with vmrun.
   guest_os: debian12-64
-  guest_info: architecture='X86' bitness='64' distroAddlVersion='12 (bookworm)' distroName='Debian GNU/Linux' distroVersion='12'
-    familyName='Linux' kernelVersion='6.1.0-53-amd64' prettyName='Debian GNU/Linux 12 (bookworm)'
+  guest_info: architecture='X86' bitness='64' distroAddlVersion='12 (bookworm)' distroName='Debian
+    GNU/Linux' distroVersion='12' familyName='Linux' kernelVersion='6.1.0-53-amd64'
+    prettyName='Debian GNU/Linux 12 (bookworm)'
   ram_mib: 4096
   vcpus: 2
   adapter:
@@ -317,8 +355,8 @@ linux:
   sha256: null
   base_snapshot: null
   linked_clone_ready: false
-  notes: Read-only inventory of historical VM. Existing snapshots left in place. The retained snapshot memory contains the 2003
-    Linux 2.4.20-8 Red Hat kernel banner.
+  notes: Read-only inventory of historical VM. Existing snapshots left in place. The
+    retained snapshot memory contains the 2003 Linux 2.4.20-8 Red Hat kernel banner.
   guest_os: redhat
   guest_info: null
   ram_mib: 256
@@ -395,8 +433,9 @@ linux:
   linked_clone_ready: true
   notes: Powered off. clean-base verified with vmrun.
   guest_os: ubuntu-64
-  guest_info: architecture='X86' bitness='64' distroName='Ubuntu' distroVersion='20.04' familyName='Linux' kernelVersion='5.4.0-216-generic'
-    prettyName='Ubuntu 20.04.6 LTS'
+  guest_info: architecture='X86' bitness='64' distroName='Ubuntu' distroVersion='20.04'
+    familyName='Linux' kernelVersion='5.4.0-216-generic' prettyName='Ubuntu 20.04.6
+    LTS'
   ram_mib: 4096
   vcpus: 2
   adapter:
@@ -452,8 +491,9 @@ linux:
   linked_clone_ready: true
   notes: Powered off. clean-base verified with vmrun.
   guest_os: ubuntu-64
-  guest_info: architecture='X86' bitness='64' distroAddlVersion='22.04.5 LTS (Jammy Jellyfish)' distroName='Ubuntu' distroVersion='22.04'
-    familyName='Linux' kernelVersion='5.15.0-119-generic' prettyName='Ubuntu 22.04.5 LTS'
+  guest_info: architecture='X86' bitness='64' distroAddlVersion='22.04.5 LTS (Jammy
+    Jellyfish)' distroName='Ubuntu' distroVersion='22.04' familyName='Linux' kernelVersion='5.15.0-119-generic'
+    prettyName='Ubuntu 22.04.5 LTS'
   ram_mib: 4096
   vcpus: 2
   adapter:
@@ -507,8 +547,9 @@ linux:
   linked_clone_ready: true
   notes: Powered off. clean-base verified with vmrun.
   guest_os: ubuntu-64
-  guest_info: architecture='X86' bitness='64' distroAddlVersion='24.04.5 LTS (Noble Numbat)' distroName='Ubuntu' distroVersion='24.04'
-    familyName='Linux' kernelVersion='6.8.0-139-generic' prettyName='Ubuntu 24.04.5 LTS'
+  guest_info: architecture='X86' bitness='64' distroAddlVersion='24.04.5 LTS (Noble
+    Numbat)' distroName='Ubuntu' distroVersion='24.04' familyName='Linux' kernelVersion='6.8.0-139-generic'
+    prettyName='Ubuntu 24.04.5 LTS'
   ram_mib: 4096
   vcpus: 2
   adapter:
@@ -573,7 +614,8 @@ mobile:
   sha256: null
   base_snapshot: null
   linked_clone_ready: false
-  notes: android.ovf declares Ubuntu_64, 4 vCPU and 8192 MiB. Android version unknown; appliance not imported.
+  notes: android.ovf declares Ubuntu_64, 4 vCPU and 8192 MiB. Android version unknown;
+    appliance not imported.
 - id: mobile-android14-avd
   os_family: android
   os_version: Android 14
@@ -626,7 +668,8 @@ supporting_assets:
   sha256: null
   base_snapshot: null
   linked_clone_ready: false
-  notes: SDK package metadata and other components exist; see system_img_present before use.
+  notes: SDK package metadata and other components exist; see system_img_present before
+    use.
   system_img_present: false
   avds:
   - android6
@@ -641,7 +684,8 @@ supporting_assets:
   sha256: null
   base_snapshot: null
   linked_clone_ready: false
-  notes: SDK package metadata and other components exist; see system_img_present before use.
+  notes: SDK package metadata and other components exist; see system_img_present before
+    use.
   system_img_present: false
   avds:
   - android14
@@ -656,7 +700,8 @@ supporting_assets:
   sha256: null
   base_snapshot: null
   linked_clone_ready: false
-  notes: SDK package metadata and other components exist; see system_img_present before use.
+  notes: SDK package metadata and other components exist; see system_img_present before
+    use.
   system_img_present: false
   avds: []
 - id: linux-ubuntu2004-autoinst-floppy
@@ -689,5 +734,7 @@ supporting_assets:
   - Windows10-1903-18362.329/windows10.0-kb4512941-x64_64df2a98aeeaa474a08df917a95ad65e0ace2bf0.msu
   - Windows10-1903-18362.329/windows10.0-kb4515530-x64_572b7f6f7d1a35235af602b277ed367b3aa34747.msu
 coverage_notes:
-- Red Hat Linux 9_KrMil is a legacy VM. No confirmed Red Hat Enterprise Linux 9 VM or ISO in the scanned roots.
-- Both configured AVDs are registered. Their SDK system.img files are absent. The separate API 37.1 package also lacks system.img.
+- Red Hat Linux 9_KrMil is a legacy VM. No confirmed Red Hat Enterprise Linux 9 VM
+  or ISO in the scanned roots.
+- Both configured AVDs are registered. Their SDK system.img files are absent. The
+  separate API 37.1 package also lacks system.img.
