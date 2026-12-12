@@ -1,6 +1,7 @@
 """Shared subprocess and filesystem operations for the local lab."""
 from __future__ import annotations
 
+import ctypes
 import hashlib
 from contextlib import contextmanager
 import locale
@@ -8,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from .config_loader import PlatformError, checked_path
@@ -31,14 +33,54 @@ def storage_lock(cfg):
         yield
 
 
+def current_windows_desktop() -> str | None:
+    """Return the current Win32 thread desktop name (e.g. 'Default'), or None outside Windows."""
+    if os.name != "nt":
+        return None
+    try:
+        kernel32 = ctypes.windll.kernel32
+        user32 = ctypes.windll.user32
+        hdesk = user32.GetThreadDesktop(kernel32.GetCurrentThreadId())
+        if not hdesk:
+            return None
+        buf = ctypes.create_unicode_buffer(256)
+        needed = ctypes.c_ulong()
+        # UOI_NAME = 2
+        if not user32.GetUserObjectInformationW(hdesk, 2, buf, ctypes.sizeof(buf), ctypes.byref(needed)):
+            return None
+        return buf.value or None
+    except OSError:
+        return None
+
+
+def is_interactive_desktop() -> bool:
+    """Return True when GUI windows spawned by this process are visible on the user's desktop."""
+    desktop = current_windows_desktop()
+    return desktop is None or desktop.casefold() == "default"
+
+
 def run(argv, *, cwd=None, timeout=120, accepted=(0,), sensitive=False):
     command = [str(arg) for arg in argv]
-    try:
-        result = subprocess.run(command, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, shell=False)
-    except subprocess.TimeoutExpired:
-        raise PlatformError(f"{Path(command[0]).name}: timed out after {timeout}s") from None
-    raw = result.stdout
+    # Redirect stdout/stderr to a temporary file rather than subprocess.PIPE so that
+    # long-lived grandchildren (e.g. vmware.exe spawned by `vmrun start ... gui`)
+    # inheriting the handle cannot deadlock waiting for pipe EOF after command[0] exits.
+    with tempfile.TemporaryFile() as sink:
+        proc = subprocess.Popen(
+            command,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            shell=False,
+        )
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise PlatformError(f"{Path(command[0]).name}: timed out after {timeout}s") from None
+        sink.seek(0)
+        raw = sink.read()
     if b"\x00" in raw[:128]:
         output = raw.decode("utf-16-le").lstrip("\ufeff")
     else:
@@ -47,9 +89,9 @@ def run(argv, *, cwd=None, timeout=120, accepted=(0,), sensitive=False):
         except UnicodeDecodeError:
             output = raw.decode(locale.getencoding())
     output = output.strip()
-    if result.returncode not in accepted:
+    if proc.returncode not in accepted:
         detail = "" if sensitive else f": {output[-1000:]}"
-        raise PlatformError(f"{Path(command[0]).name} exited {result.returncode}{detail}")
+        raise PlatformError(f"{Path(command[0]).name} exited {proc.returncode}{detail}")
     return output
 
 

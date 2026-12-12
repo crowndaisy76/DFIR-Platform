@@ -6,7 +6,7 @@ import sys
 
 from lab.orchestrator import vm_manager as vm
 from lab.orchestrator.config_loader import Config, PlatformError, checked_path, child
-from lab.orchestrator.core import check_space, run, storage_lock, tree_bytes
+from lab.orchestrator.core import check_space, is_interactive_desktop, run, storage_lock, tree_bytes
 from scripts import storage_sync
 
 # vm_manager.clone/destroy issue several commands internally. Observe the actual
@@ -50,6 +50,16 @@ def vms():
     return dict(running_vmx=sorted(map(str, active)), active_instances=instances)
 
 
+def _start_vm(cfg, vmx, *, gui: bool):
+    if gui and not is_interactive_desktop():
+        raise PlatformError(
+            "현재 포털 서버가 백그라운드 비표시 데스크톱에서 실행 중이어서 VMware GUI 창을 자동으로 띄울 수 없습니다. "
+            f"VMware Workstation에서 '{vmx}' 파일을 직접 열어 실행하거나, "
+            "사용자 PowerShell에서 scripts\\start_portal.ps1로 포털을 실행하세요."
+        )
+    vm.vmrun(cfg, "start", vmx, "gui" if gui else "nogui")
+
+
 def vm_action(action, instance_name, *, template_id=None, snapshot=None, auto_start=False, gui=False, hard=False):
     cfg = Config()
     directory = child(cfg.location("hot", "active_vms"), instance_name)
@@ -68,7 +78,7 @@ def vm_action(action, instance_name, *, template_id=None, snapshot=None, auto_st
                 if auto_start:
                     try:
                         check_space(cfg)
-                        vm.vmrun(cfg, "start", vmx, "gui" if gui else "nogui")
+                        _start_vm(cfg, vmx, gui=gui)
                     except (OSError, PlatformError) as exc:
                         raise PlatformError(f"VM 복제를 마쳤습니다. 시작 단계에서 실패했습니다: {exc}") from exc
             elif action == "destroy":
@@ -79,7 +89,7 @@ def vm_action(action, instance_name, *, template_id=None, snapshot=None, auto_st
                 if action in {"start", "suspend", "snapshot"}:
                     check_space(cfg)
                 if action == "start":
-                    vm.vmrun(cfg, "start", vmx, "gui" if gui else "nogui")
+                    _start_vm(cfg, vmx, gui=gui)
                 elif action == "stop":
                     vm.vmrun(cfg, "stop", vmx, "hard" if hard else "soft")
                 elif action == "suspend":

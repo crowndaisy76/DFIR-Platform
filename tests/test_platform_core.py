@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from lab.orchestrator import acquire, vm_manager as vm
 from lab.orchestrator.config_loader import Config, PlatformError, load_config
-from lab.orchestrator.core import fingerprint, storage_lock
+from lab.orchestrator.core import fingerprint, run as core_run, storage_lock
 from lab.orchestrator.splunk_client import Splunk
 from scripts import drive_archive, storage_sync as storage, verify_env as verify
 
@@ -500,3 +500,25 @@ def test_interrupted_validation_keeps_other_sections(cfg, monkeypatch):
     report.check("splunk", "health", lambda: verify.docker_health(cfg))
     report.check("splunk", "rest", lambda: "ok")
     assert [r.status for r in report.rows] == ["FAIL", "PASS"]
+
+
+def test_run_does_not_hang_on_grandchild_inheriting_stdout():
+    import signal
+    import time
+
+    child_code = (
+        "import subprocess, sys; "
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'], close_fds=False); "
+        "print(f'PID={p.pid}', flush=True)"
+    )
+    started = time.monotonic()
+    output = core_run([sys.executable, "-c", child_code], timeout=5)
+    elapsed = time.monotonic() - started
+    grandchild_pid = int(output.split("PID=")[1].splitlines()[0])
+    try:
+        assert elapsed < 4.5, f"core.run waited on grandchild handle ({elapsed:.2f}s)"
+    finally:
+        try:
+            os.kill(grandchild_pid, signal.SIGTERM)
+        except OSError:
+            pass

@@ -309,6 +309,14 @@ def test_vm_lifecycle_guard_and_logs(client, tmp_path, monkeypatch):
     for action, body in [("snapshot", {"name": "frozen"}), ("stop", {}), ("start", {}), ("suspend", None)]:
         result = ok(client.post(path + "/test/" + action, json=body))
         assert any(f" -T ws {action} " in line for line in result["command_log"])
+    # GUI launch must be blocked when running on a non-interactive/hidden desktop,
+    # and allowed when running on an interactive desktop.
+    monkeypatch.setattr(lab, "is_interactive_desktop", lambda: False)
+    blocked = client.post(path + "/test/start", json={"gui": True})
+    assert blocked.status_code == 400 and "비표시 데스크톱" in blocked.json()["detail"]
+    monkeypatch.setattr(lab, "is_interactive_desktop", lambda: True)
+    gui_started = ok(client.post(path + "/test/start", json={"gui": True}))
+    assert any(" -T ws start " in line and line.endswith(" gui") for line in gui_started["command_log"])
     assert "frozen" in ok(client.get(path))["active_instances"][0]["snapshots"]
     assert "destroy" in ok(client.delete(path + "/test"))["command_log"][-1]
     assert not Path(clone["vmx_path"]).parent.exists() and source.is_file()
