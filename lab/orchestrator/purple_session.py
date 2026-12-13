@@ -212,29 +212,44 @@ def _provision_vulhub_on_linux_target(
             local_zip, guest_zip, sensitive=True, timeout=180,
         )
 
-    pw_q = shlex.quote(password)
     port_check = (
-        f"for i in $(seq 1 30); do ss -tln 2>/dev/null | grep -q ':{service_port} ' && break; sleep 2; done; "
+        f"for i in $(seq 1 45); do ss -tln 2>/dev/null | grep -q ':{service_port} ' && break; sleep 2; done"
         if service_port
-        else ""
+        else "true"
     )
-    deploy_cmd = (
-        f"echo {pw_q} | sudo -S bash -c "
-        + shlex.quote(
-            f"set -e; "
-            f"mkdir -p {guest_base}; "
-            f"python3 -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' {guest_zip} {guest_base}; "
-            f"rm -f {guest_zip}; "
-            f"cd {guest_base}; "
-            f"if docker compose version >/dev/null 2>&1; then docker compose up -d; else docker-compose up -d; fi; "
-            f"{port_check}"
-            f"docker ps --format '{{{{.Names}}}}:{{{{.Status}}}}'"
+    deploy_script = "\n".join([
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        f"mkdir -p {guest_base}",
+        f"python3 -c 'import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' {guest_zip} {guest_base}",
+        f"rm -f {guest_zip}",
+        f"cd {guest_base}",
+        "if docker compose version >/dev/null 2>&1; then docker compose up -d; else docker-compose up -d; fi",
+        port_check,
+        "docker ps --format '{{.Names}}:{{.Status}}'",
+        "",
+    ])
+    guest_deploy_sh = f"/tmp/vh_deploy_{alias}.sh"
+    with tempfile.TemporaryDirectory(prefix="dfir-vh-sh-") as tmp:
+        local_sh = Path(tmp) / f"vh_deploy_{alias}.sh"
+        local_sh.write_text(deploy_script, encoding="utf-8", newline="\n")
+        vm.vmrun(
+            cfg, "-gu", user, "-gp", password, "copyFileFromHostToGuest", vmx_file,
+            local_sh, guest_deploy_sh, sensitive=True, timeout=60,
         )
-    )
-    vm.vmrun(
-        cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
-        "/bin/bash", "-lc", deploy_cmd, sensitive=True, timeout=600,
-    )
+    try:
+        vm.vmrun(
+            cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+            "/usr/bin/sudo", "/bin/bash", guest_deploy_sh, sensitive=True, timeout=600,
+        )
+    finally:
+        try:
+            vm.vmrun(
+                cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+                "/bin/rm", "-f", guest_deploy_sh, sensitive=True, timeout=30, accepted=(0, 1),
+            )
+        except PlatformError:
+            pass
     return {
         "vulhub_dir": str(vulhub_dir),
         "guest_dir": guest_base,
@@ -353,7 +368,7 @@ def start_session(
         lp.wait_for_guest_rpc(
             cfg, Path(info["vmx"]), user=info["user"], password=pw, timeout_s=boot_timeout
         )
-        ip = topo._discover_guest_ip(cfg, Path(info["vmx"]), timeout=120)
+        ip = topo._discover_guest_ip(cfg, Path(info["vmx"]), timeout_s=120)
         node_ips[alias] = ip
 
     topo_env = {topo._env_key(a): ip for a, ip in node_ips.items()}
@@ -376,13 +391,13 @@ def start_session(
                 service_port=tgt.get("service_port"),
             )
         if tgt.get("_setup_script_path"):
-            prov["setup_script"] = topo._run_setup_script(
+            prov["setup_script"] = topo._run_guest_script_with_env(
                 cfg,
-                vmx_file=vmx_file,
-                os_family=tgt["_os_family"],
+                vmx_file,
+                tgt["_os_family"],
+                Path(tgt["_setup_script_path"]),
                 user=c["user"],
                 password=c["password"],
-                script_path=Path(tgt["_setup_script_path"]),
                 env_vars=topo_env,
                 timeout=300,
             )
@@ -403,7 +418,7 @@ def start_session(
                 user=c["user"],
                 password=c["password"],
             )
-        vm.vmrun(cfg, "snapshot", vmx_file, "pre-incident-baseline", timeout=180)
+        vm.vmrun(cfg, "snapshot", vmx_file, "pre-incident-baseline", timeout=420)
 
     # 4. Start zero-Npcap guest kernel PCAP capture on target capture node
     pcap_handle = None
@@ -461,6 +476,11 @@ def start_session(
 
     kali_desktop_path = att.get("desktop_playbook_path") or "/home/kali/Desktop/ATTACK_PLAYBOOK.md"
     try:
+        parent_dir = str(Path(kali_desktop_path).parent).replace("\\", "/")
+        vm.vmrun(
+            cfg, "-gu", att_cred["user"], "-gp", att_cred["password"], "runProgramInGuest",
+            att_vmx, "/bin/mkdir", "-p", parent_dir, sensitive=True, timeout=60, accepted=(0, 1),
+        )
         vm.vmrun(
             cfg, "-gu", att_cred["user"], "-gp", att_cred["password"], "copyFileFromHostToGuest",
             att_vmx, host_guide_path, kali_desktop_path, sensitive=True, timeout=60,
@@ -657,7 +677,7 @@ def finalize_session(
                 vm.vmrun(cfg, "start", vmx_file, "nogui", timeout=180)
                 lp.wait_for_guest_rpc(cfg, vmx_file, user=c["user"], password=c["password"], timeout_s=240)
 
-            vm.vmrun(cfg, "snapshot", vmx_file, "_dfir_pre_triage", timeout=180)
+            vm.vmrun(cfg, "snapshot", vmx_file, "_dfir_pre_triage", timeout=420)
             try:
                 if tgt.get("capture_triage", True):
                     if os_fam == "windows":
@@ -688,18 +708,27 @@ def finalize_session(
                 # Also capture docker container logs for Vulhub targets automatically!
                 if tgt.get("vulhub_path") and os_fam == "linux":
                     guest_dlog = f"/tmp/{alias}_vulhub_docker.log"
-                    pw_q = shlex.quote(c["password"])
-                    dump_cmd = (
-                        f"echo {pw_q} | sudo -S bash -c "
-                        + shlex.quote(
-                            f"cd /opt/vulhub/{alias} && "
-                            f"(docker compose logs --no-color --timestamps || docker-compose logs --no-color --timestamps) "
-                            f"> {guest_dlog} 2>&1 || true"
+                    guest_dump_sh = f"/tmp/vh_logs_{alias}.sh"
+                    dump_script = "\n".join([
+                        "#!/usr/bin/env bash",
+                        f"cd /opt/vulhub/{alias} || exit 0",
+                        f"(docker compose logs --no-color --timestamps || docker-compose logs --no-color --timestamps) > {guest_dlog} 2>&1 || true",
+                        "",
+                    ])
+                    with tempfile.TemporaryDirectory(prefix="dfir-vh-log-") as tmp:
+                        local_dsh = Path(tmp) / f"vh_logs_{alias}.sh"
+                        local_dsh.write_text(dump_script, encoding="utf-8", newline="\n")
+                        vm.vmrun(
+                            cfg, "-gu", c["user"], "-gp", c["password"], "copyFileFromHostToGuest",
+                            vmx_file, local_dsh, guest_dump_sh, sensitive=True, timeout=60,
                         )
+                    vm.vmrun(
+                        cfg, "-gu", c["user"], "-gp", c["password"], "runProgramInGuest", vmx_file,
+                        "/usr/bin/sudo", "/bin/bash", guest_dump_sh, sensitive=True, timeout=120, accepted=(0, 1),
                     )
                     vm.vmrun(
                         cfg, "-gu", c["user"], "-gp", c["password"], "runProgramInGuest", vmx_file,
-                        "/bin/bash", "-lc", dump_cmd, sensitive=True, timeout=120, accepted=(0, 1),
+                        "/bin/rm", "-f", guest_dump_sh, sensitive=True, timeout=30, accepted=(0, 1),
                     )
                     host_dlog = stage_dir / f"{case_id}_{tgt['golden_vm_name']}_vulhub.log"
                     try:
@@ -736,8 +765,8 @@ def finalize_session(
                     if extra.get("sourcetype"):
                         extra_log_inputs.append((host_extra, extra["sourcetype"], tgt["golden_vm_name"]))
             finally:
-                vm.vmrun(cfg, "revertToSnapshot", vmx_file, "_dfir_pre_triage", timeout=180)
-                vm.vmrun(cfg, "deleteSnapshot", vmx_file, "_dfir_pre_triage", timeout=180, accepted=(0, 1))
+                vm.vmrun(cfg, "revertToSnapshot", vmx_file, "_dfir_pre_triage", timeout=420)
+                vm.vmrun(cfg, "deleteSnapshot", vmx_file, "_dfir_pre_triage", timeout=420, accepted=(0, 1))
 
             if tgt.get("freeze_golden", True):
                 golden_info = cap.freeze_golden_vm(

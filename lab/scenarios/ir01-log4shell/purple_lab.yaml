@@ -1,0 +1,66 @@
+schema_version: 1
+case_id: "IR-01"
+title: "Apache Solr 8.11.0 (Log4j2 CVE-2021-44228) 초기 침투 및 침투 후 행위 Purple Team 실전 사건"
+track: "Enterprise IR"
+difficulty: "intermediate"
+public_cves:
+  - "CVE-2021-44228"
+mitre_attack:
+  - "T1046"
+  - "T1190"
+  - "T1059.004"
+  - "T1082"
+  - "T1049"
+  - "T1057"
+  - "T1071.001"
+splunk_index: "case_ir_01"
+playbook_template: "attack_playbook.md"
+
+attacker:
+  alias: "kali"
+  template: "kali-rolling-base"
+  snapshot: "clean-base"
+  user: "kali"
+  gui: true
+  desktop_playbook_path: "/home/kali/Desktop/ATTACK_PLAYBOOK.md"
+
+targets:
+  - alias: "solr01"
+    role: "vulnerable_search_server"
+    template: "ubuntu24-vulhub-base"
+    snapshot: "clean-base"
+    golden_vm_name: "ir01-solr01"
+    user: "dfiradmin"
+    vulhub_path: "log4j/CVE-2021-44228"
+    service_port: 8983
+    pre_noise_profile: "linux-web-ops"
+    post_noise_profile: "linux-web-ops"
+    capture_memory: false
+    capture_triage: true
+    extra_guest_files: []
+    freeze_golden: true
+
+pcap_capture:
+  node: "solr01"
+  filename: "IR01_vmnet8_capture.pcap"
+  subnet: "10.10.10.0/24"
+
+post_attack_steps:
+  - id: "post_linux_discovery"
+    node: "solr01"
+    adapter: "atomic"
+    atomic_tests:
+      - technique_id: "T1082"
+        test_number: 3
+        input_args:
+          output_file: "/tmp/solr_host_profile.txt"
+        delay_seconds: 2
+      - technique_id: "T1049"
+        test_number: 4
+        delay_seconds: 2
+      - technique_id: "T1057"
+        test_number: 1
+        input_args:
+          output_file: "/tmp/solr_proc_snapshot.txt"
+        delay_seconds: 2
+    delay_after_seconds: 3

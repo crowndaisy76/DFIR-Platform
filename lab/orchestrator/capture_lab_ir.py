@@ -712,15 +712,30 @@ def start_guest_pcap(
             "started_utc": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
 
-    bpf = ""
-    if filter_subnets:
-        clauses = " or ".join(f"(src net {cidr} and dst net {cidr})" for cidr in filter_subnets)
-        bpf = f" {shlex.quote(clauses)}"
-    sh_start = (
-        f"mkdir -p {GUEST_LINUX_PCAP_DIR} && rm -f {GUEST_LINUX_PCAP_DIR}/capture.pcap {GUEST_LINUX_PCAP_DIR}/tcpdump.pid && "
-        f"(nohup tcpdump -i any -s 0 -w {GUEST_LINUX_PCAP_DIR}/capture.pcap{bpf} >/dev/null 2>&1 & echo $! > {GUEST_LINUX_PCAP_DIR}/tcpdump.pid)"
+    clauses = (
+        " or ".join(f"(src net {cidr} and dst net {cidr})" for cidr in filter_subnets)
+        if filter_subnets
+        else ""
     )
-    _vmrun_guest(cfg, user, resolved_pw, "runProgramInGuest", vmx_file, "/bin/sh", "-c", sh_start, timeout=60)
+    _vmrun_guest(
+        cfg, user, resolved_pw, "runProgramInGuest", vmx_file,
+        "/usr/bin/sudo", "-n", "/bin/mkdir", "-p", GUEST_LINUX_PCAP_DIR,
+        timeout=60, accepted=(0, 1),
+    )
+    _vmrun_guest(
+        cfg, user, resolved_pw, "runProgramInGuest", vmx_file,
+        "/usr/bin/sudo", "-n", "/bin/rm", "-f",
+        f"{GUEST_LINUX_PCAP_DIR}/capture.pcap", f"{GUEST_LINUX_PCAP_DIR}/tcpdump.pid",
+        timeout=60, accepted=(0, 1),
+    )
+    tcpdump_args: list[Any] = [
+        "runProgramInGuest", vmx_file, "-noWait",
+        "/usr/bin/sudo", "-n", "/usr/bin/tcpdump",
+        "-i", "any", "-s", "0", "-w", f"{GUEST_LINUX_PCAP_DIR}/capture.pcap",
+    ]
+    if clauses:
+        tcpdump_args.append(clauses)
+    _vmrun_guest(cfg, user, resolved_pw, *tcpdump_args, timeout=60)
     return {
         "engine": "linux_tcpdump",
         "vmx": str(vmx_file),
@@ -802,12 +817,17 @@ def stop_and_retrieve_guest_pcap(
                 else:
                     shutil.copy2(local_pcapng, dest_pcap)
         else:
-            sh_stop = (
-                f"if [ -f {GUEST_LINUX_PCAP_DIR}/tcpdump.pid ]; then "
-                f"kill -INT $(cat {GUEST_LINUX_PCAP_DIR}/tcpdump.pid) 2>/dev/null || true; sleep 1; fi; "
-                f"test -s {GUEST_LINUX_PCAP_DIR}/capture.pcap"
+            _vmrun_guest(
+                cfg, user, resolved_pw, "runProgramInGuest", vmx_file,
+                "/usr/bin/sudo", "-n", "/usr/bin/pkill", "-INT", "-f", f"{GUEST_LINUX_PCAP_DIR}/capture.pcap",
+                timeout=60, accepted=(0, 1),
             )
-            _vmrun_guest(cfg, user, resolved_pw, "runProgramInGuest", vmx_file, "/bin/sh", "-c", sh_stop, timeout=60)
+            time.sleep(1.5)
+            _vmrun_guest(
+                cfg, user, resolved_pw, "runProgramInGuest", vmx_file,
+                "/usr/bin/sudo", "-n", "/bin/chmod", "644", f"{GUEST_LINUX_PCAP_DIR}/capture.pcap",
+                timeout=60, accepted=(0, 1),
+            )
             _vmrun_guest(
                 cfg,
                 user,

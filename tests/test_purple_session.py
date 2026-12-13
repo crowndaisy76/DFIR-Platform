@@ -172,7 +172,7 @@ def test_purple_session_start_and_abort_lifecycle(purple_cfg: Config, tmp_path: 
     monkeypatch.setattr(ps.vm, "destroy", lambda cfg, name: destroyed.append(name))
     monkeypatch.setattr(ps.vm, "vmrun", lambda *a, **kw: "")
     monkeypatch.setattr(ps.lp, "wait_for_guest_rpc", lambda *a, **kw: {"ready": True})
-    monkeypatch.setattr(ps.topo, "_discover_guest_ip", lambda cfg, vmx, timeout=120: "10.10.10.41" if "kali" in str(vmx) else "10.10.10.42")
+    monkeypatch.setattr(ps.topo, "_discover_guest_ip", lambda cfg, vmx, timeout_s=120: "10.10.10.41" if "kali" in str(vmx) else "10.10.10.42")
     monkeypatch.setattr(
         ps.cap,
         "start_guest_pcap",
@@ -231,7 +231,7 @@ def test_purple_session_finalize_captures_ingests_archives_and_updates_study_log
 
     monkeypatch.setattr(ps.vm, "vmrun", fake_vmrun)
     monkeypatch.setattr(ps.lp, "wait_for_guest_rpc", lambda *a, **kw: {"ready": True})
-    monkeypatch.setattr(ps.topo, "_discover_guest_ip", lambda cfg, vmx, timeout=120: "10.10.10.41" if "kali" in str(vmx) else "10.10.10.42")
+    monkeypatch.setattr(ps.topo, "_discover_guest_ip", lambda cfg, vmx, timeout_s=120: "10.10.10.41" if "kali" in str(vmx) else "10.10.10.42")
     monkeypatch.setattr(ps.cap, "start_guest_pcap", lambda *a, **kw: {"status": "capturing"})
 
     def fake_stop_pcap(cfg, vmx, case_id, os_fam, user, pw, *, dest_name=None):
