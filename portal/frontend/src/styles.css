@@ -2549,6 +2549,113 @@ dialog::backdrop {
 .live-acq-copy-btn:hover {
   background: var(--brand-soft);
 }
+
+/* Defender-perspective Attack Notes inside Concepts tab */
+.an-panel {
+  padding: 20px;
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, #f8fcf7 0%, var(--bg-surface) 140px);
+}
+.an-panel h2 {
+  margin: 6px 0 4px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-primitive-ssukgat-900);
+}
+.an-panel > .cn-hero-head p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.an-num {
+  background: var(--brand-soft);
+  color: var(--color-primitive-ssukgat-800);
+}
+.an-steps {
+  margin: 0;
+  padding: 0 0 0 20px;
+  display: grid;
+  gap: 10px;
+  list-style: decimal;
+}
+.an-steps li strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+.an-steps li p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.an-grid-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+.an-box {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.an-box.detect {
+  border-color: var(--brand-border);
+  background: #f6fbf5;
+}
+.an-box.mitigate {
+  border-color: #d6e4dc;
+  background: #f9fbfa;
+}
+.an-box h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-primitive-ssukgat-900);
+}
+.an-box ul {
+  margin: 0;
+  padding: 0 0 0 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.an-qa-list {
+  display: grid;
+  gap: 10px;
+}
+.an-qa-item {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.an-qa-q {
+  margin: 0 0 5px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.an-qa-q span {
+  color: var(--brand);
+  font-weight: 700;
+  margin-right: 4px;
+}
+.an-qa-a {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
 .live-acq-code pre {
   border: 0;
   border-radius: 0;

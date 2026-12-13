@@ -13,12 +13,16 @@ import {
   GraduationCap,
   Lock,
   LockOpen,
+  MessageSquareText,
+  Radar,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Terminal,
+  Wrench,
 } from "lucide-react"
 import { Badge, Empty, Meter, TechnicalText } from "../components/UI"
-import type { ConceptItem, ConceptsData, ProvenanceData } from "../types/api"
+import type { AttackDefenseNote, ConceptItem, ConceptsData, ProvenanceData } from "../types/api"
 
 const nvdHref = (cve: string) => "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(cve)
 
@@ -188,6 +192,181 @@ function ConceptCard({
               </div>
             )}
           </div>
+        </div>
+      )}
+    </article>
+  )
+}
+
+function AttackNoteCard({
+  note,
+  index,
+  mastered,
+  expanded,
+  onToggleExpand,
+  onToggleMastered,
+}: {
+  note: AttackDefenseNote
+  index: number
+  mastered: boolean
+  expanded: boolean
+  onToggleExpand: () => void
+  onToggleMastered: () => void
+}) {
+  const sevTone =
+    note.severity === "Critical" ? "bad" : note.severity === "High" ? "warn" : "tag"
+  return (
+    <article className={"cn-card an-card" + (mastered ? " mastered" : "")} data-attack-note={note.id}>
+      <header className="cn-card-head">
+        <button
+          type="button"
+          className="cn-card-trigger"
+          aria-expanded={expanded}
+          onClick={onToggleExpand}
+        >
+          <span className="cn-num an-num">{String(index + 1).padStart(2, "0")}</span>
+          <div className="cn-head-text">
+            <div className="tags">
+              <Badge tone="good">{note.mitre_tactic}</Badge>
+              <code className="case-id">{note.mitre_technique}</code>
+              {note.cve && (
+                <a
+                  className="cve-link-badge"
+                  href={nvdHref(note.cve)}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {note.cve}
+                  <ExternalLink size={11} aria-hidden="true" />
+                </a>
+              )}
+              {note.severity && <Badge tone={sevTone}>{note.severity}</Badge>}
+            </div>
+            <h3>{note.attack_name}</h3>
+            <p className="cn-summary">
+              <TechnicalText text={note.defender_summary} />
+            </p>
+          </div>
+          <ChevronDown size={17} className={"cn-chevron" + (expanded ? " open" : "")} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={"cn-master-btn" + (mastered ? " done" : "")}
+          aria-pressed={mastered}
+          onClick={onToggleMastered}
+        >
+          {mastered ? <CircleCheck size={15} aria-hidden="true" /> : <Circle size={15} aria-hidden="true" />}
+          {mastered ? "학습 완료" : "이해 체크"}
+        </button>
+      </header>
+
+      {expanded && (
+        <div className="cn-card-body">
+          {note.mechanism_steps.length > 0 && (
+            <section className="cn-section">
+              <h4>
+                <ShieldCheck size={14} aria-hidden="true" />
+                내부 동작 메커니즘 (방어자 관점 구조 이해)
+              </h4>
+              <ol className="an-steps">
+                {note.mechanism_steps.map((step, i) => (
+                  <li key={i}>
+                    <strong>{step.stage}</strong>
+                    <p>
+                      <TechnicalText text={step.detail} />
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {note.forensic_artifacts.length > 0 && (
+            <section className="cn-section">
+              <h4>포렌식 아티팩트 · 증거 위치 매핑</h4>
+              <div className="table-scroll">
+                <table className="cn-table">
+                  <thead>
+                    <tr>
+                      <th>계층</th>
+                      <th>로그 / 아티팩트 위치</th>
+                      <th>방어자가 확인할 핵심 단서</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {note.forensic_artifacts.map((art, i) => (
+                      <tr key={i}>
+                        <td>
+                          <strong>{art.layer}</strong>
+                        </td>
+                        <td>
+                          <TechnicalText text={art.location} />
+                        </td>
+                        <td>
+                          <TechnicalText text={art.what_to_look_for} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          <div className="an-grid-two">
+            {note.detection_strategy.length > 0 && (
+              <section className="an-box detect">
+                <h4>
+                  <Radar size={14} aria-hidden="true" />
+                  탐지 전략 · 우회 주의점
+                </h4>
+                <ul>
+                  {note.detection_strategy.map((line, i) => (
+                    <li key={i}>
+                      <TechnicalText text={line} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {note.mitigation_actions.length > 0 && (
+              <section className="an-box mitigate">
+                <h4>
+                  <Wrench size={14} aria-hidden="true" />
+                  완화 · 패치 · 대응 조치
+                </h4>
+                <ul>
+                  {note.mitigation_actions.map((line, i) => (
+                    <li key={i}>
+                      <TechnicalText text={line} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+
+          {note.interview_qa && note.interview_qa.length > 0 && (
+            <section className="cn-section">
+              <h4>
+                <MessageSquareText size={14} aria-hidden="true" />
+                실무 · 면접 핵심 Q&A
+              </h4>
+              <div className="an-qa-list">
+                {note.interview_qa.map((qa, i) => (
+                  <div className="an-qa-item" key={i}>
+                    <p className="an-qa-q">
+                      <span>Q{i + 1}.</span> <TechnicalText text={qa.question} />
+                    </p>
+                    <p className="an-qa-a">
+                      <TechnicalText text={qa.answer} />
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
     </article>
@@ -388,10 +567,13 @@ export function Concepts({
   onJumpTab: (name: string) => void
 }) {
   const concepts = data?.concepts ?? []
+  const attackNotes = data?.attack_notes ?? []
   const [mastered, setMastered] = useState<string[]>(() => loadMastered(caseId))
   const [category, setCategory] = useState("전체")
   const [query, setQuery] = useState("")
-  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(concepts.slice(0, 2).map((c) => c.id)))
+  const [openIds, setOpenIds] = useState<Set<string>>(
+    () => new Set([...attackNotes.slice(0, 1).map((n) => n.id), ...concepts.slice(0, 2).map((c) => c.id)]),
+  )
   const [confirmPeek, setConfirmPeek] = useState(false)
 
   const caseSolved =
@@ -429,6 +611,7 @@ export function Concepts({
   }, [concepts, category, query])
 
   const masteredCount = concepts.filter((c) => mastered.includes(c.id)).length
+  const attackMasteredCount = attackNotes.filter((n) => mastered.includes(n.id)).length
   const allOpen = filtered.length > 0 && filtered.every((c) => openIds.has(c.id))
 
   function toggleMastered(id: string) {
@@ -459,6 +642,7 @@ export function Concepts({
       if (provenance.counts.pocs > 0) unlockItems.push(`공개 PoC 출처 ${provenance.counts.pocs}건`)
       if (provenance.counts.reports > 0) unlockItems.push(`공개 분석 보고서 ${provenance.counts.reports}건`)
     }
+    if (attackNotes.length > 0) unlockItems.push(`방어 관점 공격 노트 ${attackNotes.length}개`)
     if (concepts.length > 0) unlockItems.push(`핵심 개념서 ${concepts.length}개`)
     return (
       <section className="cn-lock-card" aria-label="핵심 개념서 및 실제 출처 잠금 안내">
@@ -577,6 +761,43 @@ export function Concepts({
       )}
 
       {provenance && <ProvenanceSection provenance={provenance} />}
+
+      {attackNotes.length > 0 && (
+        <section className="an-panel stack" aria-label="방어 관점 공격 메커니즘 학습 노트">
+          <div className="cn-hero-head">
+            <div>
+              <div className="tags">
+                <Badge tone="good">방어 관점 공격 학습 노트</Badge>
+                <Badge tone="tag">탐지 · 아티팩트 · 완화 · 면접</Badge>
+              </div>
+              <h2>이 사건에 사용된 공격 메커니즘 이해 (방어자 관점)</h2>
+              <p>
+                공격 절차를 모방하기보다, 취약점과 기법이 내부적으로 어떻게 동작해 어떤 포렌식 흔적을 남기며 어떻게
+                탐지·차단해야 하는지를 정리했습니다.
+              </p>
+            </div>
+            <div className="cn-hero-meta">
+              <span className="cn-progress-badge">
+                {attackMasteredCount} / {attackNotes.length} 공격 노트 학습 완료
+              </span>
+            </div>
+          </div>
+          <Meter current={attackMasteredCount} total={Math.max(1, attackNotes.length)} />
+          <div className="cn-list">
+            {attackNotes.map((note, idx) => (
+              <AttackNoteCard
+                key={note.id}
+                note={note}
+                index={idx}
+                mastered={mastered.includes(note.id)}
+                expanded={openIds.has(note.id)}
+                onToggleExpand={() => toggleExpand(note.id)}
+                onToggleMastered={() => toggleMastered(note.id)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       {data && (
         <>

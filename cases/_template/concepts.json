@@ -2,6 +2,42 @@
   "case_id": "TEMPLATE",
   "title": "사건 핵심 DFIR 개념서",
   "subtitle": "이 사건을 분석하며 체득해야 할 포렌식 원리, OS 내부 구조, 로그·네트워크 분석, 탐지 엔지니어링 개념을 정리합니다.",
+  "attack_notes": [
+    {
+      "id": "attack-note-01",
+      "attack_name": "공격 기법 또는 취약점 명칭 (방어 관점 학습용)",
+      "cve": "CVE-YYYY-NNNNN",
+      "mitre_tactic": "Initial Access",
+      "mitre_technique": "T1190",
+      "severity": "Critical",
+      "defender_summary": "방어자 관점에서 이 취약점·기법의 본질과 위험성을 1~2문장으로 요약합니다.",
+      "mechanism_steps": [
+        {
+          "stage": "1. 내부 원인 및 트리거 조건",
+          "detail": "애플리케이션 또는 OS 내부에서 왜 의도하지 않은 동작이 발생하는지 구조적으로 설명합니다."
+        }
+      ],
+      "forensic_artifacts": [
+        {
+          "layer": "네트워크 / 로그 / 호스트",
+          "location": "확인해야 할 로그·파일·아티팩트 경로",
+          "what_to_look_for": "침해 여부를 판별하는 핵심 필드·패턴"
+        }
+      ],
+      "detection_strategy": [
+        "단순 시그니처의 우회 한계와 행위·네트워크 기반 탐지 전략"
+      ],
+      "mitigation_actions": [
+        "근본 패치 버전, 설정 강화, 격리·제거 조치"
+      ],
+      "interview_qa": [
+        {
+          "question": "실무·면접 예상 질문",
+          "answer": "방어자 관점의 핵심 답변"
+        }
+      ]
+    }
+  ],
   "concepts": [
     {
       "id": "concept-01",

@@ -207,10 +207,38 @@ export interface ConceptItem {
   common_pitfall?: string
   exam_or_field_tip?: string
 }
+export interface AttackMechanismStep {
+  stage: string
+  detail: string
+}
+export interface AttackArtifactMapping {
+  layer: string
+  location: string
+  what_to_look_for: string
+}
+export interface AttackInterviewQA {
+  question: string
+  answer: string
+}
+export interface AttackDefenseNote {
+  id: string
+  attack_name: string
+  cve?: string
+  mitre_tactic: string
+  mitre_technique: string
+  severity?: "Critical" | "High" | "Medium" | "Low" | string
+  defender_summary: string
+  mechanism_steps: AttackMechanismStep[]
+  forensic_artifacts: AttackArtifactMapping[]
+  detection_strategy: string[]
+  mitigation_actions: string[]
+  interview_qa?: AttackInterviewQA[]
+}
 export interface ConceptsData {
   case_id: string
   title: string
   subtitle: string
+  attack_notes?: AttackDefenseNote[]
   concepts: ConceptItem[]
 }
 export interface ProvenanceCve {

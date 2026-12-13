@@ -1,7 +1,78 @@
 {
   "case_id": "IR-01",
   "title": "IR-01 핵심 DFIR 개념서",
-  "subtitle": "실전 다중 호스트(Win10 워크스테이션 + WinServer 내부 정산 포털) 침해사고에서 체득해야 할 다중 호스트 타임라인 상관분석, 시계 오차, 커널 pktmon 패킷 카빙, 지속성 시도 실패 vs 예약 작업 XML 확립 검증, 그리고 정상 운영·채증 노이즈 배제 원리를 정리했습니다.",
+  "subtitle": "실전 침해사고에서 체득해야 할 취약점 동작 원리(방어 관점), 다중 계층 타임라인 상관분석, 패킷·로그·호스트 아티팩트 교차 검증, 탐지 엔지니어링 원리를 정리했습니다.",
+  "attack_notes": [
+    {
+      "id": "attack-ir01-log4shell",
+      "attack_name": "Log4Shell — Apache Log4j2 JNDI Lookup 결함",
+      "cve": "CVE-2021-44228",
+      "mitre_tactic": "Initial Access / Execution",
+      "mitre_technique": "T1190 · T1059.004",
+      "severity": "Critical",
+      "defender_summary": "Apache Log4j2(2.0-beta9~2.14.1)가 로그 메시지 문자열 내부의 JNDI 조회 표현식을 자동 평가하도록 기본 설정되어 있어, 외부 HTTP 입력값이 로거에 기록되는 순간 타겟 JVM이 외부 LDAP/RMI/DNS 서버로 아웃바운드 연결을 수행하는 치명적 취약점입니다.",
+      "mechanism_steps": [
+        {
+          "stage": "1. 비신뢰 입력값의 로거 유입",
+          "detail": "웹 애플리케이션(예: Apache Solr, Spring, Tomcat 기반 서비스)이 URI 파라미터, User-Agent, X-Api-Version, X-Forwarded-For 등 외부 HTTP 입력값을 별도 검증 없이 Log4j2 로거로 전달합니다."
+        },
+        {
+          "stage": "2. MessagePatternConverter Lookup 자동 해석",
+          "detail": "Log4j2의 MessagePatternConverter가 로그 문자열을 포맷팅하면서 중첩 표현식(Lookup)을 자동 평가합니다. 이 과정에서 JndiLookup 플러그인이 호출되어 InitialContext.lookup()을 실행합니다."
+        },
+        {
+          "stage": "3. 타겟 서버의 역방향 아웃바운드 연결(LDAP/RMI/DNS)",
+          "detail": "피해 Java 서버가 스스로 외부 디렉터리 서버로 TCP 아웃바운드 연결(LDAP 389/1389, RMI 1099) 또는 DNS 질의를 발생시킵니다. 이 단계에서 환경 변수나 시스템 속성이 질의 경로에 실려 유출될 수 있습니다."
+        },
+        {
+          "stage": "4. 원격 참조 처리 및 침투 후 행위(Post-Exploitation)",
+          "detail": "구버전 JDK 설정(trustURLCodebase) 또는 로컬 가젯(Gadget) 체인이 결합되면 원격 코드 실행으로 이어지며, 이후 Java 프로세스가 쉘(/bin/sh, /bin/bash)을 자식 프로세스로 생성해 호스트 정찰·지속성·측면이동을 수행합니다."
+        }
+      ],
+      "forensic_artifacts": [
+        {
+          "layer": "네트워크 패킷 (PCAP)",
+          "location": "인바운드 HTTP(예: 8983/8080/443) + 아웃바운드 LDAP(389/1389) · RMI(1099) · DNS",
+          "what_to_look_for": "외부 클라이언트의 HTTP 요청 직후, 피해 Java 서버 IP가 외부 IP로 역방향 LDAP/RMI TCP SYN을 시도하는 2단계 패킷 연쇄"
+        },
+        {
+          "layer": "웹 · 애플리케이션 로그",
+          "location": "Solr / Tomcat / Nginx access.log · Docker 컨테이너 로그 · solr.log",
+          "what_to_look_for": "URI·HTTP 헤더의 비정상 lookup/난독화 문자열 및 Java 예외 스택(javax.naming.CommunicationException, InitialContext, LdapCtx)"
+        },
+        {
+          "layer": "호스트 프로세스 · 감사 로그",
+          "location": "Linux auditd (EXECVE/SYSCALL) · /var/log/auth.log · syslog · /proc",
+          "what_to_look_for": "java 프로세스(PID/PPID)가 /bin/sh·/bin/bash·curl·wget·python 등을 비정상 자식 프로세스로 생성한 흔적"
+        }
+      ],
+      "detection_strategy": [
+        "WAF나 SIEM에서 단순 평문 문자열(예: jndi:ldap)만 차단·탐지하면 대소문자 변환·중첩 Lookup 난독화(${lower:...}, ${::-j} 등)에 쉽게 우회됩니다.",
+        "난독화에 강한 1순위 탐지는 네트워크 계층에서 웹/WAS 서버가 외부로 아웃바운드 LDAP(389/636/1389)·RMI(1099) 연결을 시도하는 행위를 탐지하는 것입니다.",
+        "2순위 탐지는 호스트 계층(auditd / EDR / Sysmon)에서 java 프로세스가 쉘 인터프리터(/bin/sh, cmd.exe, powershell.exe)나 정찰 도구(uname, ss, ps, id)를 자식 프로세스로 생성하는 행위를 감시하는 것입니다."
+      ],
+      "mitigation_actions": [
+        "근본 패치: Log4j2를 2.17.1 이상(Java 8 기준; Java 7은 2.12.4, Java 6은 2.3.2)으로 업그레이드해 Message Lookups 및 기본 JNDI 기능 완전 비활성화",
+        "즉시 적용 가능한 임시 완화(레거시): log4j-core JAR 내부에서 org/apache/logging/log4j/core/lookup/JndiLookup.class 제거 후 서비스 재기동",
+        "네트워크 방어 심층화(Defense in Depth): DMZ/애플리케이션 서버의 불필요한 아웃바운드(Egress) 트래픽(특히 LDAP/RMI/외부 HTTP) 기본 차단 및 화이트리스트 정책 적용",
+        "침해 대응(IR): 단순 패치로 끝내지 말고 아웃바운드 연결 이력, Java 자식 프로세스, 신규 cron/SSH 키/웹쉘 등 침투 후(Post-Exploitation) 지속성 여부를 반드시 전수 점검"
+      ],
+      "interview_qa": [
+        {
+          "question": "Log4Shell(CVE-2021-44228)이 왜 그렇게 치명적이었으며, 단순 WAF 정규식 차단만으로 부족한 이유는 무엇인가요?",
+          "answer": "애플리케이션 인증을 통과하지 않아도 HTTP 헤더(User-Agent 등)에 들어간 문자열이 로그에 찍히기만 하면 JVM이 외부로 JNDI 조회를 실행하기 때문입니다. 또한 Log4j2 자체가 중첩 Lookup(${lower:...} 등)을 해석하므로 단순 문자열 정규식은 우회가 쉬워, 방어자는 반드시 Log4j 2.17.1+ 패치와 함께 서버 아웃바운드 LDAP/RMI 차단 및 java 자식 프로세스 감시를 병행해야 합니다."
+        },
+        {
+          "question": "Java 최신 JDK(trustURLCodebase=false)를 쓰고 있다면 Log4Shell에 완전히 안전한가요?",
+          "answer": "아니요. trustURLCodebase=false는 외부 HTTP에서 원격 .class 파일을 직접 내려받는 경로만 막을 뿐입니다. (1) DNS/LDAP 쿼리 경로에 서버 환경 변수(${env:...})가 실려 유출되는 정보 유출은 여전히 가능하고, (2) 서버 클래스패스에 이미 존재하는 로컬 가젯(Tomcat BeanFactory 등)을 악용하면 원격 코드 실행으로 이어질 수 있습니다."
+        },
+        {
+          "question": "Log4Shell 의심 경보가 발생했을 때 DFIR 분석가가 가장 먼저 확인해야 할 3가지 증거는 무엇인가요?",
+          "answer": "첫째, 웹/프록시 로그에서 단순 스캔인지 실제 응답·예외(javax.naming)가 발생했는지 확인합니다. 둘째, 방화벽/PCAP에서 피해 서버가 외부 IP로 아웃바운드 LDAP/RMI/DNS 연결을 실제로 성립시켰는지 확인합니다. 셋째, 호스트 로그(auditd/EDR/Sysmon)에서 java 프로세스의 자식 프로세스 생성과 이후 지속성(cron, 웹쉘, SSH 키, 계정 추가) 여부를 확인합니다."
+        }
+      ]
+    }
+  ],
   "concepts": [
     {
       "id": "ir01-concept-multihost-pivot",

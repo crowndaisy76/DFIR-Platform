@@ -2,6 +2,151 @@
   "case_id": "IR-00",
   "title": "IR-00 핵심 DFIR 개념서",
   "subtitle": "이 사건을 직접 분석하면서 체득해야 할 증거 무결성, Splunk SPL, NTFS 삭제 복원, Windows 레지스트리 하이브, 실행 흔적, 메모리·패킷 분석, 탐지 엔지니어링 원리를 정리했습니다.",
+  "attack_notes": [
+    {
+      "id": "attack-ir00-lnk-ps",
+      "attack_name": "위장 바로가기(.lnk)를 통한 숨김 PowerShell 실행",
+      "mitre_tactic": "Initial Access / Execution",
+      "mitre_technique": "T1204.002 · T1059.001",
+      "severity": "High",
+      "defender_summary": "문서 아이콘으로 위장한 Windows Shell Link(.lnk) 파일의 Target/Arguments 필드를 이용해 사용자가 파일을 여는 즉시 숨김 창 PowerShell 스크립트를 실행시키는 대표적인 초기 실행 기법입니다.",
+      "mechanism_steps": [
+        {
+          "stage": "1. Shell Link 구조 악용",
+          "detail": "Windows 탐색기(explorer.exe)는 .lnk 파일을 열 때 확장자를 숨긴 채 설정된 아이콘을 표시하고, 내부 LinkTargetIDList와 StringData(COMMAND_LINE_ARGUMENTS)에 지정된 대상 실행 파일과 인자를 그대로 전달합니다."
+        },
+        {
+          "stage": "2. 비대화형·숨김 PowerShell 실행",
+          "detail": "powershell.exe에 -WindowStyle Hidden, -ExecutionPolicy Bypass(또는 RemoteSigned), -File 인자를 결합해 사용자 화면에 콘솔 창을 띄우지 않고 공용 경로(C:\\Users\\Public\\...)의 스크립트를 실행합니다."
+        },
+        {
+          "stage": "3. 부모-자식 프로세스 연쇄 생성",
+          "detail": "explorer.exe가 부모 프로세스가 되어 powershell.exe를 생성하며, 실행 이력은 Sysmon Event ID 1, Prefetch(.pf), PowerShell/Operational 4104에 분산 기록됩니다."
+        }
+      ],
+      "forensic_artifacts": [
+        {
+          "layer": "파일시스템 (.lnk)",
+          "location": "Users\\<계정>\\Downloads\\*.lnk 및 AppData\\Roaming\\Microsoft\\Windows\\Recent\\*.lnk",
+          "what_to_look_for": "LECmd로 파싱한 LocalBasePath(powershell.exe/cmd.exe 여부), Arguments, WorkingDirectory, 생성/수정 MACB 타임스탬프"
+        },
+        {
+          "layer": "프로세스 실행 로그",
+          "location": "Sysmon Event ID 1 / Security Event ID 4688",
+          "what_to_look_for": "ParentImage가 explorer.exe이면서 Image가 powershell.exe이고 CommandLine에 Hidden/Public 경로/스크립트 인자가 포함된 행"
+        },
+        {
+          "layer": "실행 흔적 · 스크립트 로그",
+          "location": "C:\\Windows\\Prefetch\\POWERSHELL.EXE-*.pf · PowerShell/Operational 4104",
+          "what_to_look_for": "실행 시각·실행 횟수(Run Count)와 4104 ScriptBlock 본문"
+        }
+      ],
+      "detection_strategy": [
+        "단순히 -EncodedCommand(-enc)만 감시하는 기본 룰은 -File 기반 스크립트 실행이나 공백/대소문자 변형을 놓칩니다.",
+        "explorer.exe, winword.exe, excel.exe 같은 사용자 앱을 부모로 갖는 powershell.exe/cmd.exe 실행과 C:\\Users\\Public\\·C:\\ProgramData\\ 경로 조합을 함께 탐지해야 합니다.",
+        "정상 운영 스크립트(승인된 변경 티켓 등)의 경로와 부모 프로세스를 화이트리스트로 분리해 오탐을 통제합니다."
+      ],
+      "mitigation_actions": [
+        "메일 게이트웨이·프록시에서 외부 발송 .lnk/.iso/.hta 첨부 파일 차단 및 Mark-of-the-Web(Zone.Identifier) 정책 적용",
+        "Microsoft Defender ASR(Attack Surface Reduction) 규칙 활성화 및 PowerShell Constrained Language Mode + ScriptBlock Logging(4104) 강제",
+        "비관리자 계정의 불필요한 스크립트 인터프리터 실행 제한(AppLocker / WDAC)"
+      ],
+      "interview_qa": [
+        {
+          "question": "공격자가 실행 파일(.exe) 대신 .lnk 파일을 초기 침투에 자주 쓰는 이유는 무엇이며, 방어자는 무엇으로 확인하나요?",
+          "answer": "Windows 기본 설정에서 .lnk 확장자가 숨겨지고 문서 아이콘을 지정할 수 있으며, 자체 바이너리가 아니므로 시그니처 기반 백신 탐지를 우회하기 쉽습니다. 방어자는 LECmd로 .lnk 내부의 Target·Arguments·WorkingDirectory와 MACB 시각을 추출하고 Sysmon Event ID 1 및 Prefetch와 교차 검증합니다."
+        }
+      ]
+    },
+    {
+      "id": "attack-ir00-registry-run",
+      "attack_name": "사용자 권한 레지스트리 Run 키 지속성 확보",
+      "mitre_tactic": "Persistence",
+      "mitre_technique": "T1547.001",
+      "severity": "High",
+      "defender_summary": "관리자 권한 없이도 현재 로그인 사용자의 NTUSER.DAT(HKCU) Run 키에 명령을 등록하면 재부팅·재로그온 시 자동으로 악성 프로세스가 재실행됩니다.",
+      "mechanism_steps": [
+        {
+          "stage": "1. HKCU 하이브 쓰기 권한 활용",
+          "detail": "HKLM\\...\\Run은 관리자 권한이 필요하지만, HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run은 일반 사용자 권한으로 즉시 값을 추가·수정할 수 있습니다."
+        },
+        {
+          "stage": "2. 로그온 시 자동 실행",
+          "detail": "사용자가 Windows에 로그인하면 userinit.exe 및 explorer.exe가 HKLM/HKCU Run 키 값을 읽어 등록된 바이너리나 스크립트를 자동 실행합니다."
+        }
+      ],
+      "forensic_artifacts": [
+        {
+          "layer": "오프라인 레지스트리 하이브",
+          "location": "C:\\Users\\<계정>\\NTUSER.DAT (vs System32\\config\\DEFAULT 주의)",
+          "what_to_look_for": "Software\\Microsoft\\Windows\\CurrentVersion\\Run 및 RunOnce 키의 값 이름·데이터와 LastWriteTimestamp(RECmd / Registry Explorer)"
+        },
+        {
+          "layer": "실시간 감시 로그",
+          "location": "Sysmon Event ID 13 (RegistryEvent Value Set) / Event ID 12",
+          "what_to_look_for": "TargetObject가 \\CurrentVersion\\Run*이고 Details가 Temp·Public·AppData 경로의 스크립트/실행 파일을 가리키는 이벤트"
+        }
+      ],
+      "detection_strategy": [
+        "예약 작업(schtasks)만 감시하면 HKCU Run 키 지속성을 놓칩니다. Sysmon Event ID 12·13·14로 Run/RunOnce/Policies\\Explorer\\Run 경로 변경을 상시 감시해야 합니다.",
+        "오프라인 포렌식 시 C:\\Windows\\System32\\config\\DEFAULT가 아닌 실제 피해 계정의 NTUSER.DAT를 열어야 해당 사용자의 HKCU 지속성 값을 정확히 확인할 수 있습니다."
+      ],
+      "mitigation_actions": [
+        "침해 제거(Eradication) 단계에서 악성 프로세스 종료뿐 아니라 NTUSER.DAT/HKCU Run 값과 대상 페이로드 파일을 함께 삭제한 뒤 재부팅 검증",
+        "Autoruns 기준선(Baseline) 관리 및 비표준 사용자 쓰기 가능 경로(Public/Temp/AppData) 자동 실행 경보 설정"
+      ],
+      "interview_qa": [
+        {
+          "question": "HKCU Run 키가 기록되는 실제 하이브 파일은 무엇이며, System32\\config\\DEFAULT와 어떻게 다른가요?",
+          "answer": "실제 사용자의 HKCU는 C:\\Users\\<사용자>\\NTUSER.DAT에 저장됩니다. 반면 System32\\config\\DEFAULT는 HKEY_USERS\\.DEFAULT(로컬 시스템 서비스/로그온 화면용 프로필)이므로, 일반 사용자 계정의 Run 키를 조사할 때는 반드시 피해 계정의 NTUSER.DAT를 분석해야 합니다."
+        }
+      ]
+    },
+    {
+      "id": "attack-ir00-masquerade-exfil",
+      "attack_name": "확장자 위장(Masquerading) 스테이징 및 소용량 HTTP 반출",
+      "mitre_tactic": "Defense Evasion / Exfiltration",
+      "mitre_technique": "T1036.008 · T1560 · T1041",
+      "severity": "Medium",
+      "defender_summary": "유출 대상 문서를 압축한 뒤 이미지 확장자로 이름을 바꾸고 삭제해 흔적을 가리려 하며, 대용량 DLP 임계치를 피하기 위해 수 KB~수 MB 단위의 소용량 HTTP POST로 반출합니다.",
+      "mechanism_steps": [
+        {
+          "stage": "1. 압축 및 확장자 위장",
+          "detail": "민감 문서를 ZIP으로 묶어 크기를 줄인 뒤 확장자를 .jpg 등으로 변경해 육안 점검이나 단순 확장자 필터링을 피합니다."
+        },
+        {
+          "stage": "2. 소용량 HTTP POST 반출 및 원본 삭제",
+          "detail": "일반 웹 트래픽과 같은 HTTP 포트로 업로드해 대용량 트래픽 급증 경보(예: 100 MiB 이상)를 우회하고, 전송 직후 스테이징 파일을 삭제합니다."
+        }
+      ],
+      "forensic_artifacts": [
+        {
+          "layer": "디스크 · 파일시스템",
+          "location": "NTFS $MFT · $UsnJrnl:$J · 미할당 클러스터(.E01)",
+          "what_to_look_for": "삭제된 스테이징 파일 복원 후 HxD로 파일 선두 매직 바이트(ZIP: 50 4B 03 04)와 확장자 불일치 확인"
+        },
+        {
+          "layer": "네트워크 패킷 · 웹/게이트웨이 로그",
+          "location": "PCAP (Wireshark/tshark) · 프록시/게이트웨이 HTTP 로그",
+          "what_to_look_for": "비정상 User-Agent, 업로드 URI, HTTP POST 바디 카빙 시 ZIP 헤더(PK..) 및 원본 파일 SHA-256 일치 여부"
+        }
+      ],
+      "detection_strategy": [
+        "전송 바이트 총량(예: 100 MiB 초과) 기반 룰만으로는 기밀 CSV·문서 소용량 반출을 탐지할 수 없습니다.",
+        "내부 서버·게이트웨이 로그에서 비표준 User-Agent, 정상 헬스체크 외 POST 업로드 URI, 비업무 시간대 아카이브 전송을 결합해 탐지합니다."
+      ],
+      "mitigation_actions": [
+        "아웃바운드 프록시·방화벽에서 미허가 외부 목적지 및 비표준 User-Agent 차단, TLS 복호화/DLP 파일 시그니처(매직 바이트) 검사 적용",
+        "사고 대응 시 SSD TRIM으로 삭제 클러스터가 초기화되기 전 신속하게 메모리 및 디스크 이미징 수행"
+      ],
+      "interview_qa": [
+        {
+          "question": "확장자를 .jpg로 바꾼 압축 파일이 삭제됐을 때 포렌식에서 어떻게 실제 유출 내용을 입증하나요?",
+          "answer": "NTFS $MFT에서 삭제 표시된 레코드를 복원하거나 PCAP의 HTTP POST 본문을 카빙한 뒤, 파일 헤더 매직 바이트(50 4B 03 04)로 실제 ZIP 포맷임을 확인합니다. 이후 압축을 해제해 내부 문서 목록과 해시(SHA-256)를 원본 파일과 대조해 유출 범위를 입증합니다."
+        }
+      ]
+    }
+  ],
   "concepts": [
     {
       "id": "concept-hash-container",
