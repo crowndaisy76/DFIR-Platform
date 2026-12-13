@@ -161,6 +161,29 @@ python lab/orchestrator/lab_pipeline.py init --case IR-05 --template winserver20
 python lab/orchestrator/lab_pipeline.py finalize --case IR-05 --capture-memory --ingest-splunk --archive --write-manifest --destroy-work-vm
 ```
 
+### 6.5 인터랙티브 Purple Team 실습 (`purple_session.py`: Kali + Vulhub + 자동 채증)
+```powershell
+# 1) 시나리오 검증 및 드라이런
+python lab/orchestrator/purple_session.py validate --spec lab/scenarios/purple-01-cve-rce/purple_lab.yaml
+python lab/orchestrator/purple_session.py start --spec lab/scenarios/purple-01-cve-rce/purple_lab.yaml --dry-run
+
+# 2) Phase A: Kali(GUI) + Vulhub 타겟 동시 기동, 사전 노이즈 주입, 커널 PCAP 시작, 학습 워크북 자동 생성
+python lab/orchestrator/purple_session.py start --spec lab/scenarios/purple-01-cve-rce/purple_lab.yaml
+# -> docs/attack-logs/PURPLE-01_study_log.md 및 Kali 바탕화면 ATTACK_PLAYBOOK.md 생성
+
+# 3) Phase B: 실습 완료 후 후속 단계·사후 노이즈·PCAP/트리아지/Docker 로그 채증·Splunk 적재·Warm/Drive 백업·Hot 정리
+python lab/orchestrator/purple_session.py finalize --case PURPLE-01
+```
+
+### 6.6 Tier-3 Google Drive 증분 콜드 백업 (`storage_sync.py sync-cold`)
+```powershell
+# 변경된 파일만 크기 + 원격 .drive-sync-manifest.json 기준으로 증분 백업 (LOCAL_CREDENTIALS.txt·.lck·vmware*.log 자동 제외)
+python scripts/storage_sync.py sync-cold --scope all --dry-run
+python scripts/storage_sync.py sync-cold --scope evidence
+python scripts/storage_sync.py sync-cold --scope reports
+python scripts/storage_sync.py sync-cold --scope golden --case IR-01
+```
+
 ---
 
 ## 7. 기술 면접·포트폴리오 설명 포인트
@@ -168,9 +191,9 @@ python lab/orchestrator/lab_pipeline.py finalize --case IR-05 --capture-memory -
 면접관이 **"이 DFIR 플랫폼에서 공격 행위 재현과 증거물 생성은 어떻게 자동화했나요?"**라고 질문할 때 근거 코드와 실측 결과로 설명할 수 있는 핵심 포인트입니다.
 
 1. **Splunk Attack Range 수준의 플러그인 어댑터 무인 자동화**:
-   - *"AI에게 공격 스크립트를 임의로 생성하게 하지 않고, 실무 Purple Team / Detection Engineering 표준에 맞춰 Stage 2를 플러그인 어댑터(`atomic` · `caldera` · `hook`)로 설계했습니다. `lab_pipeline.py build` 명령 한 번으로 Base VM 복제 → 정상 업무 노이즈 주입 → 공식 Red Canary Atomic Red Team(`Invoke-AtomicTest`) / MITRE Caldera REST / 로컬 시나리오 훅 무인 실행 → RFC 3227 채증 → Splunk 적재 → 골든 VM 동결까지 자동 완주합니다."*
-2. **호스트 보안과 오프라인 재현성을 동시에 만족하는 패키징 설계**:
-   - *"Red Canary `atomic-red-team`(353개 기법)을 호스트 OS에 압축 해제하면 Windows Defender 오탐과 파일 삭제가 발생합니다. 이를 방지하기 위해 Tier-2 Warm에 공식 아카이브 zip을 SHA-256 고정 상태로 밀봉 보관하고, 실행 시 요청된 기법 폴더와 `powershell-yaml` 오프라인 모듈만 묶어 격리 VM 내부로 전송·실행하도록 구현했습니다. 실행 완료 후 공식 `atomic_execution_log.csv`(UTC·PID·GUID)와 `build_provenance.json`을 회수해 Ground Truth 타임라인과 정확히 대조할 수 있습니다."*
+   - *"AI에게 공격 스크립트를 임의로 생성하게 하지 않고, 실무 Purple Team / Detection Engineering 표준에 맞춰 Stage 2를 플러그인 어댑터(`atomic` · `caldera` · `hook`)로 설계했습니다. `lab_pipeline.py build` 또는 `topology_pipeline.py build` 명령 한 번으로 Base VM 복제 → 정상 업무 노이즈 주입 → 공식 Red Canary Atomic Red Team / MITRE Caldera REST / 로컬 시나리오 훅 무인 실행 → RFC 3227 채증 → Splunk 적재 → 골든 VM 동결 → Google Drive 증분 백업까지 자동 완주합니다."*
+2. **호스트 보안 · 무흔적(Zero-Footprint) YAML 실행 및 더미값 차단**:
+   - *"Red Canary `atomic-red-team`(353개 기법)을 호스트 OS에 압축 해제하면 Windows Defender 오탐과 파일 삭제가 발생합니다. 이를 방지하기 위해 Tier-2 Warm에 공식 아카이브 zip을 SHA-256 고정 상태로 밀봉 보관하고, Windows 기본 실행(`execution_mode='direct'`)에서는 호스트가 YAML을 직접 파싱·인자 치환·더미 기본값(`Atomic Red Team`, `atomictest`, `/TN spawn`) 차단 검증 후 순수 `cmd.exe` 또는 단일 PowerShell 명령만 게스트에 실행합니다. 따라서 피해 VM의 `PowerShell/Operational 4104`·Sysmon·Prefetch·`$MFT`에 `Invoke-AtomicRedTeam.psm1` 로더 흔적이 전혀 남지 않으며, 호스트 측 `atomic_execution_log.csv`(UTC·GUID·명령 SHA-256)와 `build_provenance.json`으로 완전한 감사 추적을 유지합니다."*
 3. **포렌식 무결성(RFC 3227)과 증거 오염 방지**:
    - *"단순 합성 로그가 아니라 실제 Windows/Linux 커널과 파일시스템이 만든 EVTX, Sysmon, Prefetch, Registry, Memory, PCAP을 채증합니다. `hybrid` 모드에서는 휘발성 RAM 덤프(`vmss2core`)를 최우선 수행하고, 트리아지 도구(`kape.exe`) 실행 전후를 `_dfir_pre_triage` 스냅샷으로 격리해 골든 VM 오염을 방지했습니다. 또한 실제 KAPE의 Deflate64 압축 한계를 `7za.exe` 안전 폴백으로 해결해 라이브 Windows Server 2022 E2E에서 14,000건 이상의 실제 이벤트를 무손실 파싱·검증했습니다."*
 4. **초동 대응(`live_acquisition`)과 향후 AI 엔지니어링(`ai/`) 확장**:

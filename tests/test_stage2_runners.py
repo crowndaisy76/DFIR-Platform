@@ -278,8 +278,15 @@ def test_atomic_adapter_windows_and_linux_execution_and_cleanup(s2_cfg: Config, 
     )
     assert win_res["status"] == "completed"
     assert len(win_res["steps"]) == 1
+    assert win_res["provenance_meta"]["execution_mode"] == "direct"
+    assert win_res["provenance_meta"]["guest_module_loaded"] is False
     assert Path(win_res["atomic_csv_path"]).is_file()
-    assert any("Remove-Item" in " ".join(str(a) for a in c) for c in calls)
+    win_call_text = "\n".join(" ".join(str(a) for a in c) for c in calls)
+    assert "cmd.exe" in win_call_text.lower()
+    assert "rmdir /s /q" in win_call_text.lower()
+    assert "invoke-atomicredteam" not in win_call_text.lower()
+    assert "run_atomic.ps1" not in win_call_text.lower()
+    assert "s2_atomic_bundle.zip" not in win_call_text.lower()
 
     lnx_res = s2.run_atomic_adapter(
         s2_cfg,
@@ -292,6 +299,56 @@ def test_atomic_adapter_windows_and_linux_execution_and_cleanup(s2_cfg: Config, 
     assert lnx_res["status"] == "completed"
     assert lnx_res["steps"][0]["exit_code"] == 0
     assert any("/bin/rm" in " ".join(str(a) for a in c) for c in calls)
+
+
+def test_windows_atomic_dummy_guard_blocks_unoverridden_defaults(s2_cfg: Config, tmp_path: Path):
+    art_zip = Path(s2_cfg.tooling["purple_team"]["atomic_red_team_zip"])
+    t1547_yaml = yaml.safe_dump(
+        {
+            "attack_technique": "T1547.001",
+            "display_name": "Registry Run Keys",
+            "atomic_tests": [
+                {
+                    "name": "Policy Run Key",
+                    "auto_generated_guid": "00000000-0000-0000-0000-000000001547",
+                    "supported_platforms": ["windows"],
+                    "input_arguments": {"val_name": {"default": "atomictest"}},
+                    "executor": {
+                        "name": "powershell",
+                        "command": 'Set-ItemProperty -Path "HKCU:\\Run" -Name "#{val_name}" -Value "calc.exe"',
+                    },
+                }
+            ],
+        },
+        sort_keys=False,
+    )
+    with zipfile.ZipFile(art_zip, "a") as zf:
+        zf.writestr("atomic-red-team-master/atomics/T1547.001/T1547.001.yaml", t1547_yaml)
+
+    # Without override -> blocked even during dry_run
+    with pytest.raises(PlatformError, match="atomictest"):
+        s2.run_atomic_adapter(
+            s2_cfg,
+            case_id="IR-DUMMY-FAIL",
+            vmx=None,
+            os_family="windows",
+            atomic_tests=[{"technique_id": "T1547.001", "test_number": 1}],
+            dry_run=True,
+        )
+
+    # With clean scenario override -> passes cleanly
+    ok = s2.run_atomic_adapter(
+        s2_cfg,
+        case_id="IR-DUMMY-OK",
+        vmx=None,
+        os_family="windows",
+        atomic_tests=[
+            {"technique_id": "T1547.001", "test_number": 1, "input_args": {"val_name": "FinanceSyncAgent"}}
+        ],
+        dry_run=True,
+    )
+    assert ok["status"] == "dry_run"
+    assert ok["execution_mode"] == "direct"
 
 
 def test_caldera_adapter_rest_lifecycle_and_secret_redaction(s2_cfg: Config, monkeypatch):

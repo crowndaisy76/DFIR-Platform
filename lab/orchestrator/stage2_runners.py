@@ -18,6 +18,7 @@ from official Blue Team test catalogs rather than hallucinating raw scripts.
 from __future__ import annotations
 
 import argparse
+import csv
 from datetime import UTC, datetime
 import hashlib
 import ipaddress
@@ -50,8 +51,19 @@ SAFE_PLAN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,63}$")
 SHELL_META_ARG_RE = re.compile(r"[\x00\r\n]")
 
 GUEST_WIN_S2_DIR = r"C:\Windows\Temp\dfir_s2"
+GUEST_WIN_DIRECT_DIR = r"C:\Windows\Temp\wcache"
 GUEST_LINUX_S2_DIR = "/tmp/dfir_s2"
+CMD_GUEST_EXE = r"C:\Windows\System32\cmd.exe"
 POWERSHELL_GUEST_EXE = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+
+# Patterns indicating un-overridden Atomic Red Team test defaults or loader strings.
+ATOMIC_DUMMY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("Atomic Red Team", re.compile(r"atomic\s+red\s+team", re.I)),
+    ("atomictest", re.compile(r"\batomictest\b", re.I)),
+    ("/TN spawn", re.compile(r"/tn\s+[\"\']?spawn\b", re.I)),
+    ("C:\\AtomicRedTeam", re.compile(r"c:\\atomicredteam", re.I)),
+    ("Invoke-AtomicRedTeam", re.compile(r"invoke-atomicredteam", re.I)),
+)
 
 # Hard safety guardrail for host-side hooks: only isolated VMware lab subnets are permitted.
 ISOLATED_LAB_SUBNETS = (
@@ -507,6 +519,155 @@ def package_atomic_offline_bundle(
     return meta
 
 
+def check_atomic_dummy_strings(text: str) -> list[str]:
+    """Return labels of known Atomic Red Team default dummy strings present in rendered command text."""
+    if not text:
+        return []
+    return [label for label, pattern in ATOMIC_DUMMY_PATTERNS if pattern.search(text)]
+
+
+def _render_windows_atomic_command(
+    tdef: dict[str, Any],
+    input_args: dict[str, str],
+    support_guest_dir: str,
+) -> dict[str, Any]:
+    """Resolve a Red Canary Atomic YAML test on the host into native cmd/powershell commands."""
+    executor = tdef.get("executor") or {}
+    exec_name = str(executor.get("name") or "").lower()
+    if exec_name not in ("command_prompt", "powershell"):
+        raise PlatformError(f"Windows direct atomic runner supports command_prompt/powershell (got {exec_name!r})")
+
+    defaults = tdef.get("input_arguments") if isinstance(tdef.get("input_arguments"), dict) else {}
+    resolved_args: dict[str, str] = {}
+    for k, meta in defaults.items():
+        if isinstance(meta, dict) and meta.get("default") is not None:
+            resolved_args[str(k)] = str(meta["default"])
+    resolved_args.update({str(k): str(v) for k, v in (input_args or {}).items()})
+
+    needs_support = False
+
+    def _subst(raw_text: str) -> str:
+        nonlocal needs_support
+        rendered = raw_text or ""
+        for k, v in resolved_args.items():
+            rendered = rendered.replace(f"#{{{k}}}", v)
+        if "PathToAtomicsFolder" in rendered:
+            needs_support = True
+            rendered = rendered.replace("PathToAtomicsFolder", support_guest_dir)
+        return rendered
+
+    command = _subst(str(executor.get("command") or ""))
+    cleanup_command = _subst(str(executor.get("cleanup_command") or ""))
+    prereq_commands: list[str] = []
+    for dep in tdef.get("dependencies") or []:
+        if isinstance(dep, dict) and dep.get("get_prereq_command"):
+            prereq_commands.append(_subst(str(dep["get_prereq_command"])))
+
+    dummy_hits = sorted(
+        set(check_atomic_dummy_strings(command))
+        | set(check_atomic_dummy_strings(cleanup_command))
+        | {hit for pc in prereq_commands for hit in check_atomic_dummy_strings(pc)}
+    )
+    return {
+        "executor_name": exec_name,
+        "command": command,
+        "cleanup_command": cleanup_command,
+        "prereq_commands": prereq_commands,
+        "resolved_args": resolved_args,
+        "needs_support_files": needs_support,
+        "auto_generated_guid": str(tdef.get("auto_generated_guid") or ""),
+        "dummy_hits": dummy_hits,
+    }
+
+
+def _package_atomic_support_files(
+    cfg: Config,
+    technique_ids: list[str],
+    dest_zip: Path,
+) -> int:
+    """Package ONLY non-YAML support assets (src/, bin/, etc.) for tests referencing PathToAtomicsFolder."""
+    unique_tids = sorted({tid.upper() for tid in technique_ids})
+    art_zip = _purple_team_archive(cfg, "atomic_red_team_zip", "atomic-red-team.zip")
+    count = 0
+    with zipfile.ZipFile(dest_zip, "w", compression=zipfile.ZIP_DEFLATED) as out_zf:
+        with zipfile.ZipFile(art_zip, "r") as azf:
+            art_prefix = _find_zip_prefix(azf, "atomics/")
+            for tid in unique_tids:
+                folder_prefix = f"{art_prefix}atomics/{tid}/"
+                for info in azf.infolist():
+                    if info.is_dir() or not info.filename.startswith(folder_prefix):
+                        continue
+                    rel_after_atomics = info.filename[len(art_prefix) + len("atomics/") :]
+                    if rel_after_atomics.lower().endswith((".yaml", ".yml", ".md")):
+                        continue
+                    out_zf.writestr(rel_after_atomics, azf.read(info))
+                    count += 1
+    return count
+
+
+def _run_windows_native_command(
+    cfg: Config,
+    *,
+    vmx_file: Path,
+    user: str,
+    password: str,
+    executor_name: str,
+    command_text: str,
+    work_dir_created: list[bool],
+    step_tag: str,
+    timeout: int,
+) -> int:
+    """Execute a resolved Windows command natively without importing any Atomic PowerShell module."""
+    stripped_lines = [ln.strip() for ln in command_text.splitlines() if ln.strip()]
+    if not stripped_lines:
+        return 0
+
+    def _ensure_dir() -> None:
+        if not work_dir_created[0]:
+            vmrun(
+                cfg, "-gu", user, "-gp", password, "createDirectoryInGuest", vmx_file, GUEST_WIN_DIRECT_DIR,
+                sensitive=True, timeout=60, accepted=(0, 1),
+            )
+            work_dir_created[0] = True
+
+    if executor_name == "command_prompt":
+        _ensure_dir()
+        guest_cmd = rf"{GUEST_WIN_DIRECT_DIR}\{step_tag}.cmd"
+        with tempfile.TemporaryDirectory(prefix="dfir-s2-cmd-") as tmp:
+            local_cmd = Path(tmp) / f"{step_tag}.cmd"
+            local_cmd.write_text("@echo off\r\n" + "\r\n".join(stripped_lines) + "\r\n", encoding="utf-8")
+            vmrun(
+                cfg, "-gu", user, "-gp", password, "copyFileFromHostToGuest", vmx_file,
+                local_cmd, guest_cmd, sensitive=True, timeout=60,
+            )
+        vmrun(
+            cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+            CMD_GUEST_EXE, "/d", "/c", guest_cmd,
+            sensitive=True, timeout=timeout, accepted=(0, 1),
+        )
+        return 0
+
+    if executor_name == "powershell":
+        _ensure_dir()
+        guest_ps1 = rf"{GUEST_WIN_DIRECT_DIR}\{step_tag}.ps1"
+        with tempfile.TemporaryDirectory(prefix="dfir-s2-ps-") as tmp:
+            local_ps1 = Path(tmp) / f"{step_tag}.ps1"
+            local_ps1.write_text(command_text.rstrip() + "\r\n", encoding="utf-8-sig")
+            vmrun(
+                cfg, "-gu", user, "-gp", password, "copyFileFromHostToGuest", vmx_file,
+                local_ps1, guest_ps1, sensitive=True, timeout=60,
+            )
+        vmrun(
+            cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+            POWERSHELL_GUEST_EXE, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
+            "-File", guest_ps1,
+            sensitive=True, timeout=timeout, accepted=(0, 1),
+        )
+        return 0
+
+    raise PlatformError(f"Unsupported Windows native executor: {executor_name!r}")
+
+
 def _build_windows_atomic_runner_script(tests: list[dict[str, Any]]) -> str:
     spec_json = json.dumps(tests, ensure_ascii=False)
     lines = [
@@ -654,8 +815,19 @@ def run_atomic_adapter(
     plan_id: str = "cli-atomic-plan",
     dry_run: bool = False,
     timeout: int = 900,
+    execution_mode: str = "direct",
+    allow_dummy_defaults: bool = False,
 ) -> dict[str, Any]:
-    """Execute official Red Canary Atomic Red Team tests inside an isolated VM using offline sealed bundles."""
+    """Execute official Red Canary Atomic Red Team tests inside an isolated VM.
+
+    On Windows, `execution_mode='direct'` (default) resolves official Red Canary YAML
+    files on the host and executes only the native `cmd.exe` / single-command PowerShell
+    payload inside the guest so zero `Invoke-AtomicRedTeam.psm1` or `powershell-yaml`
+    module traces appear in PowerShell Event ID 4104, Sysmon, Prefetch, or $MFT.
+    """
+    if execution_mode not in ("direct", "module"):
+        raise PlatformError(f"Unsupported atomic execution_mode={execution_mode!r} (expected 'direct' or 'module')")
+
     plan = validate_stage2_plan(
         cfg,
         {
@@ -669,6 +841,21 @@ def run_atomic_adapter(
     )
     plan_sha = _canonical_sha256(plan)
 
+    # Pre-render and dummy-guard Windows direct plans even during dry_run so defects fail fast.
+    rendered_windows_steps: list[dict[str, Any]] = []
+    if os_family == "windows" and execution_mode == "direct":
+        for idx, item in enumerate(plan["atomic_tests"], 1):
+            tech = load_atomic_technique(cfg, item["technique_id"])
+            tdef = tech["atomic_tests"][item["test_number"] - 1]
+            rendered = _render_windows_atomic_command(tdef, item.get("input_args") or {}, GUEST_WIN_DIRECT_DIR)
+            if rendered["dummy_hits"] and not allow_dummy_defaults:
+                raise PlatformError(
+                    f"Atomic test {item['technique_id']} #{item['test_number']} rendered un-overridden dummy "
+                    f"string(s) {rendered['dummy_hits']}. Override input_args with scenario-aligned values "
+                    f"or pass allow_dummy_defaults=True."
+                )
+            rendered_windows_steps.append({"index": idx, "spec": item, "rendered": rendered})
+
     if dry_run:
         return {
             "adapter": "atomic",
@@ -676,11 +863,17 @@ def run_atomic_adapter(
             "plan_id": plan["plan_id"],
             "plan_sha256": plan_sha,
             "os_family": os_family,
+            "execution_mode": execution_mode,
             "steps": plan["atomic_tests"],
             "window_utc": {"start": None, "end": None},
             "execution_log_path": None,
             "provenance_meta": {
-                "framework": "Red Canary Atomic Red Team (offline bundle)",
+                "framework": (
+                    "Red Canary Atomic Red Team (host-resolved YAML, zero guest module footprint)"
+                    if (os_family == "windows" and execution_mode == "direct")
+                    else "Red Canary Atomic Red Team (offline bundle)"
+                ),
+                "execution_mode": execution_mode,
                 "techniques": sorted({t["technique_id"] for t in plan["atomic_tests"]}),
             },
         }
@@ -700,7 +893,156 @@ def run_atomic_adapter(
     started_utc = _utc_now()
     tids = [t["technique_id"] for t in plan["atomic_tests"]]
 
-    if os_family == "windows":
+    if os_family == "windows" and execution_mode == "direct":
+        art_zip = _purple_team_archive(cfg, "atomic_red_team_zip", "atomic-red-team.zip")
+        bundle_meta: dict[str, Any] = {
+            "atomic_red_team_zip_sha256": fingerprint(art_zip)["sha256"],
+            "techniques": sorted({tid.upper() for tid in tids}),
+            "execution_mode": "direct",
+            "guest_module_loaded": False,
+        }
+        work_dir_created = [False]
+        steps: list[dict[str, Any]] = []
+        csv_rows: list[dict[str, Any]] = []
+
+        needs_support_tids = [
+            entry["spec"]["technique_id"]
+            for entry in rendered_windows_steps
+            if entry["rendered"]["needs_support_files"]
+        ]
+        try:
+            if needs_support_tids:
+                with tempfile.TemporaryDirectory(prefix="dfir-s2-sup-") as tmp:
+                    sup_zip = Path(tmp) / "assets.zip"
+                    sup_count = _package_atomic_support_files(cfg, needs_support_tids, sup_zip)
+                    bundle_meta["support_files_copied"] = sup_count
+                    if sup_count > 0:
+                        vmrun(
+                            cfg, "-gu", user, "-gp", resolved_pw, "createDirectoryInGuest", vmx_file,
+                            GUEST_WIN_DIRECT_DIR, sensitive=True, timeout=60, accepted=(0, 1),
+                        )
+                        work_dir_created[0] = True
+                        guest_zip = rf"{GUEST_WIN_DIRECT_DIR}\assets.zip"
+                        vmrun(
+                            cfg, "-gu", user, "-gp", resolved_pw, "copyFileFromHostToGuest", vmx_file,
+                            sup_zip, guest_zip, sensitive=True, timeout=180,
+                        )
+                        vmrun(
+                            cfg, "-gu", user, "-gp", resolved_pw, "runProgramInGuest", vmx_file,
+                            CMD_GUEST_EXE, "/d", "/c",
+                            f'tar.exe -xf "{guest_zip}" -C "{GUEST_WIN_DIRECT_DIR}"',
+                            sensitive=True, timeout=120, accepted=(0, 1),
+                        )
+
+            for entry in rendered_windows_steps:
+                idx = entry["index"]
+                item = entry["spec"]
+                rendered = entry["rendered"]
+                step_timeout = int(item.get("timeout_seconds") or timeout)
+                step_started = _utc_now()
+                step_status = "ok"
+                step_error = ""
+                try:
+                    if item.get("get_prereqs"):
+                        for p_idx, p_cmd in enumerate(rendered["prereq_commands"], 1):
+                            _run_windows_native_command(
+                                cfg,
+                                vmx_file=vmx_file,
+                                user=user,
+                                password=resolved_pw,
+                                executor_name=rendered["executor_name"],
+                                command_text=p_cmd,
+                                work_dir_created=work_dir_created,
+                                step_tag=f"p{idx}_{p_idx}",
+                                timeout=step_timeout,
+                            )
+                    _run_windows_native_command(
+                        cfg,
+                        vmx_file=vmx_file,
+                        user=user,
+                        password=resolved_pw,
+                        executor_name=rendered["executor_name"],
+                        command_text=rendered["command"],
+                        work_dir_created=work_dir_created,
+                        step_tag=f"t{idx}",
+                        timeout=step_timeout,
+                    )
+                    if item.get("cleanup") and rendered["cleanup_command"]:
+                        _run_windows_native_command(
+                            cfg,
+                            vmx_file=vmx_file,
+                            user=user,
+                            password=resolved_pw,
+                            executor_name=rendered["executor_name"],
+                            command_text=rendered["cleanup_command"],
+                            work_dir_created=work_dir_created,
+                            step_tag=f"c{idx}",
+                            timeout=step_timeout,
+                        )
+                except PlatformError as exc:
+                    step_status = "error"
+                    step_error = str(exc)
+
+                step_ended = _utc_now()
+                cmd_sha = hashlib.sha256(rendered["command"].encode("utf-8")).hexdigest()
+                steps.append(
+                    {
+                        "index": idx,
+                        "technique_id": item["technique_id"],
+                        "test_number": item["test_number"],
+                        "label": str(item.get("label") or f"{item['technique_id']} #{item['test_number']}"),
+                        "guid": rendered["auto_generated_guid"],
+                        "executor": rendered["executor_name"],
+                        "command_sha256": cmd_sha,
+                        "started_utc": step_started,
+                        "ended_utc": step_ended,
+                        "status": step_status,
+                        "error": step_error,
+                    }
+                )
+                csv_rows.append(
+                    {
+                        "Execution Time (UTC)": step_started,
+                        "Technique": item["technique_id"],
+                        "Test Number": str(item["test_number"]),
+                        "Test Name": str(item.get("label") or ""),
+                        "Test Guid": rendered["auto_generated_guid"],
+                        "Executor": rendered["executor_name"],
+                        "Command SHA256": cmd_sha,
+                        "Status": step_status,
+                    }
+                )
+                delay = int(item.get("delay_seconds") or 0)
+                if delay > 0:
+                    time.sleep(delay)
+        finally:
+            if work_dir_created[0]:
+                try:
+                    vmrun(
+                        cfg, "-gu", user, "-gp", resolved_pw, "runProgramInGuest", vmx_file,
+                        CMD_GUEST_EXE, "/d", "/c", f'rmdir /s /q "{GUEST_WIN_DIRECT_DIR}"',
+                        sensitive=True, timeout=120, accepted=(0, 1),
+                    )
+                except PlatformError:
+                    pass
+
+        with host_atomic_csv.open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.DictWriter(
+                fh,
+                fieldnames=[
+                    "Execution Time (UTC)",
+                    "Technique",
+                    "Test Number",
+                    "Test Name",
+                    "Test Guid",
+                    "Executor",
+                    "Command SHA256",
+                    "Status",
+                ],
+            )
+            writer.writeheader()
+            writer.writerows(csv_rows)
+    elif os_family == "windows":
         vmrun(
             cfg, "-gu", user, "-gp", resolved_pw, "createDirectoryInGuest", vmx_file, GUEST_WIN_S2_DIR,
             sensitive=True, timeout=60, accepted=(0, 1),
@@ -802,7 +1144,11 @@ def run_atomic_adapter(
         "execution_log_path": str(host_log_json),
         "atomic_csv_path": str(host_atomic_csv) if host_atomic_csv.is_file() else None,
         "provenance_meta": {
-            "framework": "Red Canary Atomic Red Team (offline bundle)",
+            "framework": (
+                "Red Canary Atomic Red Team (host-resolved YAML, zero guest module footprint)"
+                if (os_family == "windows" and execution_mode == "direct")
+                else "Red Canary Atomic Red Team (offline bundle)"
+            ),
             **bundle_meta,
         },
     }

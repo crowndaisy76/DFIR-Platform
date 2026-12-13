@@ -22,10 +22,14 @@
   - Log4j / React2Shell 같은 단일 취약점 분석으로 끝내지 않는다. 취약점은 **1막(Initial Access)**일 뿐이며, 침투 이후(Post-Exploitation) + 결손 증거 + 95% 이상 정상 노이즈/Red Herring이 필수다.
 - **Do — Offline + Live VM Hybrid 설계**:
   - 모든 케이스는 `schemas/case_manifest.schema.yaml`에 따라 **오프라인 원시 증거**와 **침해 직후 동결 골든 이미지 기반 라이브 VM 인스턴스**(로컬: VMware Linked Clone / 향후 배포: KVM-QCOW2 Backing File + Guacamole/WireGuard)를 모두 수용한다.
-- **Do — 3-Tier 스토리지 규칙 엄수**:
+- **Do — 3-Tier 스토리지 & Google Drive 지속 백업 규칙 엄수**:
   - 활성 구축·분석은 성능을 위해 반드시 NVMe SSD(`C:\dfir-hot\`, 30GB 상한, `MAX_PATH` 방지용 짧은 경로)에서 수행한다.
-  - 작업 완료 후 대용량 산출물(`.E01`, `.mem`, VM 골든 이미지, `.pcap`, Splunk 백업)은 반드시 `D:\DFIR-Platform\`(Warm)과 Google Drive `DFIR-Platform`(Cold)로 옮기고 `C:\dfir-hot\`을 비운다.
+  - 작업 완료 후 대용량 산출물(`.E01`, `.mem`, VM 골든 이미지, `.pcap`, Splunk 백업)은 반드시 `D:\DFIR-Platform\`(Warm)으로 아카이브하고, `python scripts/storage_sync.py sync-cold`로 Google Drive `DFIR-Platform`(Cold)에 **지속적으로 증분 백업**한 뒤 `C:\dfir-hot\`을 비운다. (`LOCAL_CREDENTIALS.txt`·`.env`·`local.yml` 등 민감 파일은 클라우드 백업 및 Git에서 자동 제외한다.)
   - 대용량 증거물/VM 파일은 절대 Git 레포에 커밋하지 않는다(`.gitignore` 준수).
+- **Do — 무흔적(Zero-Footprint) Windows Atomic 실행 및 더미값 차단**:
+  - `lab/orchestrator/stage2_runners.py`의 Windows Atomic 실행은 기본값 `execution_mode="direct"`(호스트 측 YAML 해석 + `cmd.exe` / 단일 명령 PowerShell 직접 실행 + 더미 기본값 차단 가드)를 사용해 피해 VM의 `PowerShell/Operational 4104`·Sysmon·Prefetch·`$MFT`에 `Invoke-AtomicRedTeam.psm1` 또는 테스트 더미 문자열(`Atomic Red Team`, `atomictest`, `/TN spawn`)이 남지 않게 한다.
+- **Do — 설명 스타일 원칙**:
+  - 사용자에게 기술 개념·아키텍처·분석 내용을 설명할 때 **비유를 사용하지 않고** 직관적·사실적 기술 언어로 설명한다.
 
 ---
 
@@ -39,10 +43,13 @@
   - **Tier 3 (Cold, Google Drive 20TB, ~20.1TB 여유)**: 루트 `DFIR-Platform` (`1KaxUGFGTydZcFsSeHIEG8vkAh6vNfmTk`) 및 하위 6개 폴더 (`config/storage.yaml`에 ID 저장 및 검증 완료)
 - **가상화 / 컨테이너 / 네트워크**:
   - **VMware Workstation 26** (`vmware.exe`, `vmrun.exe`, `vmrest.exe`, `vmss2core.exe`) — `VMnet8` NAT(`10.10.10.1/24`), `VMnet1` Host-Only(`192.168.213.1/24`)
-  - **WSL2 Ubuntu (`.wslconfig`: `memory=8GB`, `processors=6`, `swap=2GB`, `nat`) + Docker `29.9.2`**: 공용 **`dfir-splunk` (Splunk Enterprise 10.6.2.5)** 구동 (`http://localhost:8000`, REST `8089`, HEC `8088`, UF `9997`, Syslog `5140`, `dfir_base` 기본 탐지 룰 7종, `vmware-ingress.ps1` 포트 전달 적용 완료)
-  - **멀티 OS Base VM 풀 (`config/images_catalog.yaml`, 총 30개 자산 — 즉시 Linked Clone 가능 Base VM 8종)**:
-    - **Windows Base VM 3종 (`D:\DFIR-Platform\base-templates\`, `clean-unmonitored` + `clean-monitored` 스냅샷)**: `win10-22h2-base`, `winserver2022-base`, `win11-25h2-base` (로컬 `dfiradmin` 자격 증명은 `D:\DFIR-Platform\base-templates\LOCAL_CREDENTIALS.txt`)
-    - **Linux Base VM 5종 (`D:\VMs`, `clean-base` 스냅샷)**: `Ubuntu 20.04/22.04/24.04 Server`, `Debian 12`, `Rocky Linux 9`
+  - **WSL2 Ubuntu (`.wslconfig`: `memory=8GB`, `processors=6`, `swap=2GB`, `nat`) + Docker `29.9.2`**:
+    - 공용 **`dfir-splunk` (Splunk Enterprise 10.6.2.5)** (`http://localhost:8000`, REST `8089`, HEC `8088`, UF `9997`, Syslog `5140`, `dfir_base` 기본 탐지 룰 7종, `vmware-ingress.ps1` 포트 전달 적용 완료)
+    - 공용 **`dfir-caldera` (MITRE Caldera v5.2.0)** (`http://127.0.0.1:8888`, 11개 플러그인, 29 Adversaries, 1,838 Abilities, `lab/caldera/`)
+  - **멀티 OS Base VM 풀 (`config/images_catalog.yaml`, 즉시 Linked Clone 가능 Base VM 10종)**:
+    - **Windows Base VM 3종 (`D:\DFIR-Platform\base-templates\`, `clean-unmonitored` + `clean-monitored` 스냅샷)**: `win10-22h2-base`, `winserver2022-base`, `win11-25h2-base` (로컬 자격 증명은 `D:\DFIR-Platform\base-templates\LOCAL_CREDENTIALS.txt`)
+    - **Linux Base VM 7종 (`clean-base` 스냅샷)**: 공격자용 **`kali-rolling-base` (`D:\DFIR-Platform\base-templates\kali-rolling-base`)** + Vulhub 타겟용 **`ubuntu24-vulhub-base` (`D:\DFIR-Platform\base-templates\ubuntu24-vulhub-base`, Docker+Compose+tcpdump+auditd)** + 서버 타겟 5종 (`D:\VMs`: `Ubuntu 20.04/22.04/24.04 Server`, `Debian 12`, `Rocky Linux 9`)
+    - **공식 Purple Team 자산 (`D:\DFIR-Platform\purple-team\`)**: `atomic-red-team.zip`, `vulhub` (공식 CVE Docker 환경 155종), `lab/orchestrator/purple_session.py` (2단계 인터랙티브 직접 공격 → 자동 채증·노이즈·Splunk·Drive 백업), `docs/OFFENSIVE_PURPLE_GUIDE.md` & `docs/attack-logs/`
     - **공식 ISO & 모바일/레거시 자산**: `Win10 22H2`, `WinServer 2022`, `WinServer 2025` Eval ISO + 기존 Win11/Win10-1903/Win7/WinXP/WinServer2003/RH9/Ubuntu/Debian + `android.ova` + Android SDK(`adb`, `emulator`, `android14`/`android6` AVD; 부팅 시 `system.img` 설치 필요)
   - VirtualBox 7.2.12, QEMU
 - **기설치 포렌식·보안 도구 (모두 `config/storage.yaml` 반영 및 실기 검증 완료)**:

@@ -125,6 +125,103 @@ def cold_copy(cfg, dest, verified):
         run([exe, "check", dest, target, "--download", *flags], timeout=86400)
 
 
+COLD_SYNC_SCOPES = ("evidence", "golden", "base", "splunk", "ai", "reports")
+
+
+def sync_cold(cfg, scope="all", case=None, dry_run=False, strict_verify_mb=50, max_file_mb=None):
+    """Incrementally sync Tier-2 Warm vaults and case docs to Tier-3 Google Drive."""
+    folders = drive_folders(cfg)
+    gdrive = drive_archive.command(cfg)
+    if not gdrive:
+        raise PlatformError("Google Drive CLI (gdrive) is not available on PATH")
+    strict_bytes = max(0, int(strict_verify_mb)) * 1024 * 1024
+    max_bytes = (max(1, int(max_file_mb)) * 1024 * 1024) if max_file_mb is not None else None
+    scopes = COLD_SYNC_SCOPES if scope == "all" else (scope,)
+    results = {}
+
+    for item in scopes:
+        if item == "evidence":
+            root = cfg.location("warm", "evidence_vault")
+            if case:
+                src = child(root, case)
+                results[f"evidence/{case}"] = drive_archive.sync_tree(
+                    gdrive, src, folders["evidence_vault"],
+                    strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                    dry_run=dry_run, log_fn=print,
+                )
+            else:
+                for sub in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")):
+                    results[f"evidence/{sub.name}"] = drive_archive.sync_tree(
+                        gdrive, sub, folders["evidence_vault"],
+                        strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                        dry_run=dry_run, log_fn=print,
+                    )
+        elif item == "golden":
+            root = cfg.location("warm", "golden_images")
+            if case:
+                src = child(root, case)
+                results[f"golden/{case}"] = drive_archive.sync_tree(
+                    gdrive, src, folders["golden_images"],
+                    strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                    dry_run=dry_run, log_fn=print,
+                )
+            else:
+                for sub in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")):
+                    results[f"golden/{sub.name}"] = drive_archive.sync_tree(
+                        gdrive, sub, folders["golden_images"],
+                        strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                        dry_run=dry_run, log_fn=print,
+                    )
+        elif item == "base":
+            root = cfg.location("warm", "base_templates")
+            for sub in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")):
+                results[f"base/{sub.name}"] = drive_archive.sync_tree(
+                    gdrive, sub, folders["base_templates"],
+                    strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                    dry_run=dry_run, log_fn=print,
+                )
+        elif item == "splunk":
+            root = cfg.location("warm", "splunk_exports")
+            if any(root.iterdir()):
+                results["splunk"] = drive_archive.sync_tree(
+                    gdrive, root, folders["splunk_exports"], dest_name="",
+                    strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                    dry_run=dry_run, log_fn=print,
+                )
+        elif item == "ai":
+            root = cfg.location("warm", "ai_datasets")
+            if any(root.iterdir()):
+                results["ai"] = drive_archive.sync_tree(
+                    gdrive, root, folders["ai_datasets"], dest_name="",
+                    strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                    dry_run=dry_run, log_fn=print,
+                )
+        elif item == "reports":
+            cases_root = cfg.root / "cases"
+            if cases_root.is_dir():
+                if case:
+                    src = child(cases_root, case)
+                    results[f"reports/cases/{case}"] = drive_archive.sync_tree(
+                        gdrive, src, folders["reports_archive"], dest_name=f"case-{case}",
+                        strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                        dry_run=dry_run, log_fn=print,
+                    )
+                else:
+                    results["reports/cases"] = drive_archive.sync_tree(
+                        gdrive, cases_root, folders["reports_archive"], dest_name="cases-metadata",
+                        strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                        dry_run=dry_run, log_fn=print,
+                    )
+            docs_root = cfg.root / "docs"
+            if docs_root.is_dir() and not case:
+                results["reports/docs"] = drive_archive.sync_tree(
+                    gdrive, docs_root, folders["reports_archive"], dest_name="docs-archive",
+                    strict_verify_max_bytes=strict_bytes, max_file_bytes=max_bytes,
+                    dry_run=dry_run, log_fn=print,
+                )
+    return results
+
+
 def archive(cfg, case, clean=False, cold=False):
     stage = cfg.location("hot", "staging")
     src = child(stage, case)
@@ -218,6 +315,12 @@ def parser():
     a.add_argument("--cold", action="store_true", help="Also copy to Google Drive and read back to verify before cleanup")
     sub.add_parser("validate").add_argument("--case-dir", type=Path, required=True)
     sub.add_parser("clean-hot").add_argument("--dry-run", action="store_true")
+    sc = sub.add_parser("sync-cold", help="Incrementally back up Warm vaults and case metadata to Google Drive")
+    sc.add_argument("--scope", choices=("all", *COLD_SYNC_SCOPES), default="all")
+    sc.add_argument("--case", help="Sync only a specific case ID (e.g. IR-01)")
+    sc.add_argument("--dry-run", action="store_true")
+    sc.add_argument("--strict-verify-mb", type=int, default=50)
+    sc.add_argument("--max-file-mb", type=int, help="Skip files larger than this size in MiB (use rclone for multi-GB blobs)")
     return p
 
 
@@ -234,6 +337,10 @@ def main(argv=None):
     elif args.command == "archive":
         with storage_lock(cfg):
             print(archive(cfg, args.case, args.clean_hot, args.cold))
+    elif args.command == "sync-cold":
+        summary = sync_cold(cfg, scope=args.scope, case=args.case, dry_run=args.dry_run,
+                            strict_verify_mb=args.strict_verify_mb, max_file_mb=args.max_file_mb)
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
     elif args.dry_run:
         clean_hot(cfg, True)
     else:

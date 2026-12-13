@@ -1,0 +1,194 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+title: Interactive Purple Team Lab Specification
+description: >
+  Defines a two-phase pause-and-resume Purple Team exercise where the operator
+  executes real offensive techniques from a live Kali Linux attacker VM against
+  isolated vulnerable targets on VMnet8, while the orchestrator automates target
+  provisioning, pre/post business noise, optional follow-up actions, RFC 3227
+  forensic capture (PCAP, RAM, KAPE/Linux triage, Golden VM), Splunk ingestion,
+  offensive-to-defensive study log generation, and Tier-3 Google Drive backup.
+type: object
+additionalProperties: false
+required:
+  - schema_version
+  - case_id
+  - title
+  - track
+  - difficulty
+  - splunk_index
+  - attacker
+  - targets
+properties:
+  schema_version:
+    type: integer
+    const: 1
+  case_id:
+    type: string
+    pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{1,31}$"
+  title:
+    type: string
+    minLength: 4
+  track:
+    type: string
+    enum: ["Enterprise IR", "DF2", "Purple Team", "Web RCE", "Malware/Memory"]
+  difficulty:
+    type: string
+    enum: ["beginner", "intermediate", "advanced"]
+  public_cves:
+    type: array
+    items:
+      type: string
+      pattern: "^CVE-\\d{4}-\\d{4,7}$"
+    default: []
+  mitre_attack:
+    type: array
+    items:
+      type: string
+      pattern: "^T\\d{4}(?:\\.\\d{3})?$"
+    default: []
+  splunk_index:
+    type: string
+    pattern: "^[a-z0-9][a-z0-9_-]{1,63}$"
+  playbook_template:
+    type: string
+    description: Relative path to Markdown operator study playbook template with {{...}} placeholders.
+  attacker:
+    type: object
+    additionalProperties: false
+    required:
+      - alias
+      - template
+    properties:
+      alias:
+        type: string
+        pattern: "^[a-z][a-z0-9_-]{0,23}$"
+      template:
+        type: string
+        minLength: 1
+      snapshot:
+        type: string
+      user:
+        type: string
+        default: "kali"
+      gui:
+        type: boolean
+        default: true
+      desktop_playbook_path:
+        type: string
+        default: "/home/kali/Desktop/ATTACK_PLAYBOOK.md"
+  targets:
+    type: array
+    minItems: 1
+    maxItems: 4
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - alias
+        - template
+        - golden_vm_name
+      properties:
+        alias:
+          type: string
+          pattern: "^[a-z][a-z0-9_-]{0,23}$"
+        role:
+          type: string
+          default: "vulnerable_target"
+        template:
+          type: string
+          minLength: 1
+        snapshot:
+          type: string
+        golden_vm_name:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{1,63}$"
+        user:
+          type: string
+        vulhub_path:
+          type: string
+          description: Relative directory under D:\DFIR-Platform\purple-team\vulhub\ (e.g. httpd/CVE-2021-41773).
+        service_port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        setup_script:
+          type: string
+        pre_noise_profile:
+          type: string
+        post_noise_profile:
+          type: string
+        capture_memory:
+          type: boolean
+          default: true
+        capture_triage:
+          type: boolean
+          default: true
+        kape_target:
+          type: string
+          default: "!SANS_Triage"
+        extra_guest_files:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - guest_path
+              - filename
+            properties:
+              guest_path:
+                type: string
+              filename:
+                type: string
+              sourcetype:
+                type: string
+          default: []
+        freeze_golden:
+          type: boolean
+          default: true
+  pcap_capture:
+    type: object
+    additionalProperties: false
+    required:
+      - node
+      - filename
+    properties:
+      node:
+        type: string
+      filename:
+        type: string
+      subnet:
+        type: string
+        default: "10.10.10.0/24"
+  post_attack_steps:
+    type: array
+    default: []
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - node
+        - adapter
+      properties:
+        id:
+          type: string
+          minLength: 1
+        node:
+          type: string
+          minLength: 1
+        adapter:
+          type: string
+          enum: ["atomic", "caldera", "hook"]
+        atomic_tests:
+          type: array
+          items:
+            type: object
+        caldera:
+          type: object
+        hook:
+          type: object
+        delay_after_seconds:
+          type: integer
+          minimum: 0
+          maximum: 300
+          default: 2

@@ -476,6 +476,71 @@ def test_cloud_transfer_reads_back_and_refuses_conflicts(cfg, monkeypatch):
     assert evidence.read_bytes() == b"original"
 
 
+def test_sync_tree_incremental_skip_and_secret_exclusions(cfg, tmp_path, monkeypatch):
+    src = tmp_path / "base-vm"
+    src.mkdir()
+    (src / "disk.vmdk").write_bytes(b"vmdk-bytes-v1")
+    (src / "LOCAL_CREDENTIALS.txt").write_text("Password: secret", encoding="utf-8")
+    (src / "vmware.log").write_text("runtime log", encoding="utf-8")
+    (src / "disk.vmdk.lck").write_text("lock", encoding="utf-8")
+
+    folders = {}
+    contents = {}
+    events = []
+
+    def cloud(args, **kwargs):
+        _, namespace, action, *params = args
+        if action == "ls":
+            return json.dumps(folders.get(params[0], []))
+        if action == "download":
+            Path(params[2]).write_bytes(contents[params[0]])
+            return ""
+        assert namespace == "mutate"
+        if action == "mkdir":
+            parent, name = params[1], params[-1]
+            key = f"{parent}/{name}"
+            folders.setdefault(parent, []).append({"id": key, "name": name, "mimeType": "application/vnd.google-apps.folder"})
+            return ""
+        if action == "upload":
+            source, _, parent = params
+            data = source.read_bytes()
+            key = f"{parent}/{source.name}"
+            events.append(("upload", source.name))
+            folders.setdefault(parent, []).append(
+                {"id": key, "name": source.name, "mimeType": "application/octet-stream", "size": str(len(data))}
+            )
+            contents[key] = data
+            return ""
+        assert action == "update"
+        key, source = params
+        data = source.read_bytes()
+        events.append(("update", source.name))
+        contents[key] = data
+        for rows in folders.values():
+            for row in rows:
+                if row["id"] == key:
+                    row["size"] = str(len(data))
+        return ""
+
+    monkeypatch.setattr(drive_archive, "run", cloud)
+
+    first = drive_archive.sync_tree(["gdrive"], src, "root")
+    assert first["uploaded"] == 1 and first["excluded"] == 3 and first["skipped"] == 0
+    assert ("upload", "LOCAL_CREDENTIALS.txt") not in events
+    assert ("upload", "vmware.log") not in events
+    assert ("upload", "disk.vmdk.lck") not in events
+
+    events.clear()
+    second = drive_archive.sync_tree(["gdrive"], src, "root")
+    assert second["uploaded"] == 0 and second["updated"] == 0 and second["skipped"] == 1
+    assert events == []
+
+    (src / "disk.vmdk").write_bytes(b"vmdk-bytes-v2-longer")
+    third = drive_archive.sync_tree(["gdrive"], src, "root")
+    assert third["updated"] == 1 and third["skipped"] == 0
+    assert ("update", "disk.vmdk") in events
+
+
 def test_hec_roundtrip_requires_exact_event(cfg, monkeypatch):
     from contextlib import nullcontext
 

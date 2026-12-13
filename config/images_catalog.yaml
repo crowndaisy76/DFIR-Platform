@@ -602,6 +602,44 @@ linux:
   base_snapshot: null
   linked_clone_ready: false
   notes: desktop amd64 image.
+- id: kali-rolling-base
+  os_family: linux
+  os_version: Kali Linux 2026.3 Rolling (VMware amd64)
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\DFIR-Platform\base-templates\kali-rolling-base\kali-linux-2026.3-vmware-amd64.vmwarevm\kali-linux-2026.3-vmware-amd64.vmx
+  size_gb: 16.695113
+  size_bytes: 16695112974
+  guest_os: debian10-64
+  ram_mib: 4096
+  vcpus: 4
+  base_snapshot: clean-base
+  snapshot_names:
+  - clean-base
+  snapshot_count: 1
+  linked_clone_ready: true
+  linked_clone_smoke_test: pass
+  notes: Official Kali Linux 2026.3 VMware image (VMnet8 NAT, 4GB RAM, clipboard enabled).
+    Default creds registered in LOCAL_CREDENTIALS.txt.
+- id: ubuntu24-vulhub-base
+  os_family: linux
+  os_version: Ubuntu 24.04 LTS Server (Docker + Vulhub + Auditd + Tcpdump)
+  arch: x86_64
+  kind: vmware_vm
+  path: D:\DFIR-Platform\base-templates\ubuntu24-vulhub-base\ubuntu24-vulhub-base.vmx
+  size_gb: 3.080258
+  size_bytes: 3080258186
+  guest_os: ubuntu-64
+  ram_mib: 4096
+  vcpus: 2
+  base_snapshot: clean-base
+  snapshot_names:
+  - clean-base
+  snapshot_count: 1
+  linked_clone_ready: true
+  linked_clone_smoke_test: pass
+  notes: Cloud-init provisioned Ubuntu 24.04 LTS Vulhub target VM with Docker Compose
+    v2, open-vm-tools, tcpdump, auditd, and rsyslog. Credentials registered in LOCAL_CREDENTIALS.txt.
 mobile:
 - id: mobile-android-ova
   os_family: android
