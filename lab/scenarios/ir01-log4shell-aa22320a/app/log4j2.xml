@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration status="WARN">
+  <Appenders>
+    <File name="GatewayFile" fileName="C:/CorpGateway/logs/gateway.log" append="true">
+      <PatternLayout pattern="%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z'}{UTC} srv-edge01 corpgateway-app: level=%-5level thread=%t logger=%c{1} %msg%n"/>
+    </File>
+    <File name="AccessFile" fileName="C:/CorpGateway/logs/access.log" append="true">
+      <PatternLayout pattern="%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z'}{UTC} srv-edge01 corpgateway-access: level=%-5level %msg%n"/>
+    </File>
+    <Console name="Console" target="SYSTEM_OUT">
+      <PatternLayout pattern="%d{HH:mm:ss.SSS} %-5level %c{1} - %msg%n"/>
+    </Console>
+  </Appenders>
+  <Loggers>
+    <Logger name="AccessLogger" level="info" additivity="false">
+      <AppenderRef ref="AccessFile"/>
+    </Logger>
+    <Root level="info">
+      <AppenderRef ref="GatewayFile"/>
+      <AppenderRef ref="Console"/>
+    </Root>
+  </Loggers>
+</Configuration>

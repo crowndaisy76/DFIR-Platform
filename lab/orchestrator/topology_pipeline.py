@@ -220,9 +220,21 @@ def _run_guest_script_with_env(
     suffix = script_file.suffix.lower()
 
     if os_family == "windows":
-        guest_dir = rf"C:\Windows\Temp\{guest_dir_tag}"
+        if ":\\" in guest_dir_tag:
+            guest_dir = guest_dir_tag.rstrip("\\")
+            cleanup_whole_dir = False
+        else:
+            guest_dir = rf"C:\Windows\Temp\{guest_dir_tag}"
+            cleanup_whole_dir = True
         guest_script = rf"{guest_dir}\{script_file.name}"
         guest_wrapper = rf"{guest_dir}\run_wrapper.ps1"
+        parts = Path(guest_dir).parts
+        if len(parts) > 2:
+            parent_dir = str(Path(*parts[:-1]))
+            vm.vmrun(
+                cfg, "-gu", user, "-gp", password, "createDirectoryInGuest", vmx_file, parent_dir,
+                sensitive=True, timeout=60, accepted=(0, 1),
+            )
         vm.vmrun(
             cfg, "-gu", user, "-gp", password, "createDirectoryInGuest", vmx_file, guest_dir,
             sensitive=True, timeout=60, accepted=(0, 1),
@@ -237,43 +249,51 @@ def _run_guest_script_with_env(
                 for k, v in sorted(env_vars.items())
                 if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k)
             ]
-            arg_str = " ".join(s2._ps_quote(a) for a in extra_args)
-            if suffix == ".ps1":
-                invoke_line = f"& {s2._ps_quote(guest_script)} {arg_str}".strip()
-            elif suffix in (".bat", ".cmd"):
-                invoke_line = f"& C:\\Windows\\System32\\cmd.exe /c {s2._ps_quote(guest_script)} {arg_str}".strip()
-            else:
-                invoke_line = f"& {s2._ps_quote(guest_script)} {arg_str}".strip()
-            wrapper_body = "\n".join(
-                [
-                    "$ErrorActionPreference = 'Stop'",
-                    *env_lines,
-                    invoke_line,
-                    "if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
-                ]
-            ) + "\n"
-            with tempfile.TemporaryDirectory(prefix="dfir-topo-wrap-") as tmp:
-                local_wrap = Path(tmp) / "run_wrapper.ps1"
-                local_wrap.write_text(wrapper_body, encoding="utf-8", newline="\n")
-                vm.vmrun(
-                    cfg, "-gu", user, "-gp", password, "copyFileFromHostToGuest", vmx_file,
-                    local_wrap, guest_wrapper, sensitive=True, timeout=60,
-                )
-            vm.vmrun(
-                cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
-                s2.POWERSHELL_GUEST_EXE, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
-                "-File", guest_wrapper, sensitive=True, timeout=timeout,
-            )
-        finally:
-            try:
+            if not env_lines and not extra_args and suffix == ".ps1":
                 vm.vmrun(
                     cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
-                    s2.POWERSHELL_GUEST_EXE, "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-Command",
-                    f"Remove-Item -LiteralPath '{guest_dir}' -Recurse -Force -ErrorAction SilentlyContinue",
-                    sensitive=True, timeout=120, accepted=(0, 1),
+                    s2.POWERSHELL_GUEST_EXE, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
+                    "-File", guest_script, sensitive=True, timeout=timeout,
                 )
-            except PlatformError:
-                pass
+            else:
+                arg_str = " ".join(s2._ps_quote(a) for a in extra_args)
+                if suffix == ".ps1":
+                    invoke_line = f"& {s2._ps_quote(guest_script)} {arg_str}".strip()
+                elif suffix in (".bat", ".cmd"):
+                    invoke_line = f"& C:\\Windows\\System32\\cmd.exe /c {s2._ps_quote(guest_script)} {arg_str}".strip()
+                else:
+                    invoke_line = f"& {s2._ps_quote(guest_script)} {arg_str}".strip()
+                wrapper_body = "\n".join(
+                    [
+                        "$ErrorActionPreference = 'Stop'",
+                        *env_lines,
+                        invoke_line,
+                        "if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+                    ]
+                ) + "\n"
+                with tempfile.TemporaryDirectory(prefix="dfir-topo-wrap-") as tmp:
+                    local_wrap = Path(tmp) / "run_wrapper.ps1"
+                    local_wrap.write_text(wrapper_body, encoding="utf-8", newline="\n")
+                    vm.vmrun(
+                        cfg, "-gu", user, "-gp", password, "copyFileFromHostToGuest", vmx_file,
+                        local_wrap, guest_wrapper, sensitive=True, timeout=60,
+                    )
+                vm.vmrun(
+                    cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+                    s2.POWERSHELL_GUEST_EXE, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
+                    "-File", guest_wrapper, sensitive=True, timeout=timeout,
+                )
+        finally:
+            if cleanup_whole_dir:
+                try:
+                    vm.vmrun(
+                        cfg, "-gu", user, "-gp", password, "runProgramInGuest", vmx_file,
+                        s2.POWERSHELL_GUEST_EXE, "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-Command",
+                        f"Remove-Item -LiteralPath '{guest_dir}' -Recurse -Force -ErrorAction SilentlyContinue",
+                        sensitive=True, timeout=120, accepted=(0, 1),
+                    )
+                except PlatformError:
+                    pass
     else:
         guest_dir = f"/tmp/{guest_dir_tag}"
         guest_script = f"{guest_dir}/{script_file.name}"

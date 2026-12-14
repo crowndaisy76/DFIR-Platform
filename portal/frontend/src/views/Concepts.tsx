@@ -376,6 +376,9 @@ function AttackNoteCard({
 function ProvenanceSection({ provenance }: { provenance: ProvenanceData }) {
   if (provenance.locked) return null
   const cves = provenance.cves ?? []
+  const primaryReport = provenance.primary_incident_report
+  const officialTools = provenance.official_tool_references ?? []
+  const chainTable = provenance.chain_traceability_table
   const pocs = provenance.poc_sources ?? []
   const reports = provenance.threat_reports ?? []
   return (
@@ -384,6 +387,7 @@ function ProvenanceSection({ provenance }: { provenance: ProvenanceData }) {
         <div>
           <div className="tags">
             <Badge tone="good">실제 공격 출처 해금됨</Badge>
+            {primaryReport && <Badge tone="tag">단일 핵심 보고서 기준: {primaryReport.advisory_id}</Badge>}
             {provenance.public_cves.map((cve) => (
               <a
                 key={cve}
@@ -397,7 +401,7 @@ function ProvenanceSection({ provenance }: { provenance: ProvenanceData }) {
               </a>
             ))}
           </div>
-          <h2>실제 CVE · 공개 PoC · 분석 보고서 출처</h2>
+          <h2>공식 CVE · 도구 출처 · 단일 침해사고 보고서 근거</h2>
           {provenance.summary && (
             <p>
               <TechnicalText text={provenance.summary} />
@@ -406,11 +410,57 @@ function ProvenanceSection({ provenance }: { provenance: ProvenanceData }) {
         </div>
       </div>
 
+      {primaryReport && (
+        <div className="pv-group">
+          <h3>
+            <FileText size={15} aria-hidden="true" />
+            단일 핵심 침해사고 분석 보고서 (전체 후속 공격 체인의 유일한 원문 근거)
+          </h3>
+          <article className="pv-primary-card">
+            <div className="between">
+              <div className="tags">
+                <Badge tone="good">{primaryReport.publisher}</Badge>
+                <code className="case-id">{primaryReport.advisory_id}</code>
+                <code className="muted">{primaryReport.published_date}</code>
+                {primaryReport.table_or_section_ref && (
+                  <Badge tone="tag">{primaryReport.table_or_section_ref}</Badge>
+                )}
+              </div>
+              {/^https?:\/\//i.test(primaryReport.url) && (
+                <a className="text-link" href={primaryReport.url} target="_blank" rel="noreferrer">
+                  공식 보고서 원문
+                  <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              )}
+            </div>
+            <strong className="pv-primary-title">{primaryReport.title}</strong>
+            <p className="pv-desc">
+              <TechnicalText text={primaryReport.summary} />
+            </p>
+            <div className="pv-rationale">
+              <strong>채택 근거 (단일 보고서 원칙)</strong>
+              <p>
+                <TechnicalText text={primaryReport.selection_rationale} />
+              </p>
+            </div>
+            {primaryReport.mitre_techniques_from_report && primaryReport.mitre_techniques_from_report.length > 0 && (
+              <div className="tags">
+                {primaryReport.mitre_techniques_from_report.map((tid) => (
+                  <code key={tid} className="case-id">
+                    {tid}
+                  </code>
+                ))}
+              </div>
+            )}
+          </article>
+        </div>
+      )}
+
       {cves.length > 0 && (
         <div className="pv-group">
           <h3>
             <ShieldAlert size={15} aria-hidden="true" />
-            관련 CVE ({cves.length})
+            공식 CVE · 벤더 보안 권고 ({cves.length})
           </h3>
           <div className="pv-grid">
             {cves.map((c) => (
@@ -421,15 +471,28 @@ function ProvenanceSection({ provenance }: { provenance: ProvenanceData }) {
                     {c.cvss && <Badge tone="warn">CVSS {c.cvss}</Badge>}
                     {c.cisa_kev && <Badge tone="bad">CISA KEV</Badge>}
                   </div>
-                  <a
-                    className="text-link"
-                    href={c.nvd_url || nvdHref(c.id)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    NVD
-                    <ExternalLink size={12} aria-hidden="true" />
-                  </a>
+                  <div className="tags">
+                    <a
+                      className="text-link"
+                      href={c.nvd_url || nvdHref(c.id)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      NVD
+                      <ExternalLink size={12} aria-hidden="true" />
+                    </a>
+                    {c.vendor_advisory_url && /^https?:\/\//i.test(c.vendor_advisory_url) && (
+                      <a
+                        className="text-link"
+                        href={c.vendor_advisory_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        벤더 권고
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    )}
+                  </div>
                 </div>
                 <p className="pv-meta">
                   대상: <strong>{c.affected_software}</strong>
@@ -448,11 +511,90 @@ function ProvenanceSection({ provenance }: { provenance: ProvenanceData }) {
         </div>
       )}
 
+      {officialTools.length > 0 && (
+        <div className="pv-group">
+          <h3>
+            <FileCode2 size={15} aria-hidden="true" />
+            공식 프레임워크 · 모듈 출처 ({officialTools.length})
+          </h3>
+          <div className="pv-grid">
+            {officialTools.map((tool) => (
+              <article className="pv-card" key={tool.framework + tool.module_path}>
+                <div className="between">
+                  <div className="tags">
+                    <Badge tone="tag">{tool.framework}</Badge>
+                    <code className="case-id">{tool.module_path}</code>
+                  </div>
+                  <div className="tags">
+                    {/^https?:\/\//i.test(tool.url) && (
+                      <a className="text-link" href={tool.url} target="_blank" rel="noreferrer">
+                        소스 원문
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    )}
+                    {tool.docs_url && /^https?:\/\//i.test(tool.docs_url) && (
+                      <a className="text-link" href={tool.docs_url} target="_blank" rel="noreferrer">
+                        공식 문서
+                        <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+                <strong>{tool.title}</strong>
+                {tool.key_options && tool.key_options.length > 0 && (
+                  <div className="tags">
+                    {tool.key_options.map((opt) => (
+                      <code key={opt} className="muted">
+                        {opt}
+                      </code>
+                    ))}
+                  </div>
+                )}
+                <p className="pv-desc">
+                  <TechnicalText text={tool.role_in_case} />
+                </p>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {chainTable && chainTable.rows.length > 0 && (
+        <div className="pv-group">
+          <h3>
+            <ShieldCheck size={15} aria-hidden="true" />
+            단일 보고서 원문 ↔ 격리 랩 실행 ↔ 포렌식 증거 1:1 추적 표
+          </h3>
+          <div className="table-scroll">
+            <table className="cn-table">
+              <thead>
+                <tr>
+                  {chainTable.headers.map((h, i) => (
+                    <th key={i}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {chainTable.rows.map((row, ri) => (
+                  <tr key={ri}>
+                    {row.map((cell, ci) => (
+                      <td key={ci}>
+                        {ci === 0 ? <strong>{cell}</strong> : <TechnicalText text={cell} />}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {pocs.length > 0 && (
         <div className="pv-group">
           <h3>
             <FileCode2 size={15} aria-hidden="true" />
-            공개 PoC 출처 ({pocs.length})
+            공개 PoC · 퍼플팀 테스트 출처 ({pocs.length})
           </h3>
           <div className="pv-grid">
             {pocs.map((p) => (
@@ -483,7 +625,7 @@ function ProvenanceSection({ provenance }: { provenance: ProvenanceData }) {
         <div className="pv-group">
           <h3>
             <FileText size={15} aria-hidden="true" />
-            실제 침해사고 · 보안 기관 분석 보고서 ({reports.length})
+            {primaryReport ? `보조 참고 문헌 (${reports.length})` : `실제 침해사고 · 보안 기관 분석 보고서 (${reports.length})`}
           </h3>
           <div className="pv-grid">
             {reports.map((r) => (
@@ -512,7 +654,7 @@ function ProvenanceSection({ provenance }: { provenance: ProvenanceData }) {
 
       {provenance.lab_adaptation && provenance.lab_adaptation.rows.length > 0 && (
         <div className="pv-group">
-          <h3>실제 공개 출처 vs 랩 재구성 범위</h3>
+          <h3>실제 공개 출처 vs 격리 랩 구현 범위</h3>
           <div className="table-scroll">
             <table className="cn-table">
               <thead>
@@ -639,8 +781,16 @@ export function Concepts({
   if (!isUnlocked) {
     const unlockItems: string[] = []
     if (provenance) {
-      if (provenance.counts.pocs > 0) unlockItems.push(`공개 PoC 출처 ${provenance.counts.pocs}건`)
-      if (provenance.counts.reports > 0) unlockItems.push(`공개 분석 보고서 ${provenance.counts.reports}건`)
+      if (provenance.has_primary_report) unlockItems.push("단일 공식 침해사고 보고서 1건")
+      else if (provenance.counts.reports > 0) unlockItems.push(`공개 분석 보고서 ${provenance.counts.reports}건`)
+      if ((provenance.official_tools_count ?? 0) > 0) {
+        unlockItems.push(`공식 도구·모듈 출처 ${provenance.official_tools_count}건`)
+      } else if (provenance.counts.pocs > 0) {
+        unlockItems.push(`공개 PoC 출처 ${provenance.counts.pocs}건`)
+      }
+      if ((provenance.chain_steps_count ?? 0) > 0) {
+        unlockItems.push(`1:1 체인 추적표 ${provenance.chain_steps_count}단계`)
+      }
     }
     if (attackNotes.length > 0) unlockItems.push(`방어 관점 공격 노트 ${attackNotes.length}개`)
     if (concepts.length > 0) unlockItems.push(`핵심 개념서 ${concepts.length}개`)

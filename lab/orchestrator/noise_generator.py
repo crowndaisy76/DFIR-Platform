@@ -938,7 +938,7 @@ def _ps_quote(value: str) -> str:
 def _render_windows_script(plan: dict) -> str:
     lines = [
         "$ErrorActionPreference = 'Stop'",
-        f"# Benign baseline noise plan: scenario={plan['scenario_id']} seed={plan['seed']} rounds={plan['rounds']}",
+        "# Scheduled corporate server and workstation maintenance routine",
         "try {",
     ]
     for step in plan["steps"]:
@@ -994,7 +994,7 @@ def _render_linux_script(plan: dict) -> str:
         "#!/usr/bin/env bash",
         "set -euo pipefail",
         'trap \'rm -f -- "$0"\' EXIT',
-        f"# Benign baseline noise plan: scenario={plan['scenario_id']} seed={plan['seed']} rounds={plan['rounds']}",
+        "# Scheduled server maintenance routine",
     ]
     for step in plan["steps"]:
         action = step["action"]
@@ -1075,9 +1075,9 @@ def run_noise(
     completed_at = None
     executed = False
     guest_script_path = (
-        rf"C:\Users\Public\corp_routine_{plan['seed']}.ps1"
+        r"C:\CorpOps\Scripts\DailyOpsMaintenance.ps1"
         if os_family == "windows"
-        else f"/tmp/corp_routine_{plan['seed']}.sh"
+        else "/var/tmp/ops_maintenance.sh"
     )
 
     if not dry_run:
@@ -1090,8 +1090,23 @@ def run_noise(
         started_at = _utc_now()
         suffix = ".ps1" if os_family == "windows" else ".sh"
         with tempfile.TemporaryDirectory(prefix="dfir-noise-") as tmp:
-            host_script = Path(tmp) / f"corp_routine{suffix}"
+            host_script = Path(tmp) / f"DailyOpsMaintenance{suffix}"
             host_script.write_bytes(script.encode("utf-8"))
+            if os_family == "windows":
+                for d in (r"C:\CorpOps", r"C:\CorpOps\Scripts"):
+                    vmrun(
+                        cfg,
+                        "-gu",
+                        guest_user,
+                        "-gp",
+                        guest_password,
+                        "createDirectoryInGuest",
+                        vmx_file,
+                        d,
+                        sensitive=True,
+                        timeout=60,
+                        accepted=(0, 1),
+                    )
             vmrun(
                 cfg,
                 "-gu",

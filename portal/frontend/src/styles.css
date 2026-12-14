@@ -2444,6 +2444,38 @@ dialog::backdrop {
   line-height: 1.55;
   color: var(--text-secondary);
 }
+.pv-primary-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1.5px solid var(--brand-border);
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, #f4faf2 0%, #ffffff 100%);
+}
+.pv-primary-title {
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--color-primitive-ssukgat-900);
+  line-height: 1.45;
+}
+.pv-rationale {
+  padding: 10px 12px;
+  border-left: 3px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: #f9fcf7;
+}
+.pv-rationale strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  color: var(--color-primitive-ssukgat-800);
+}
+.pv-rationale p {
+  margin: 0;
+  font-size: 12.8px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
 
 /* Acquisition mode badge, Live Acquisition guide card, & RAM capture result */
 .badge.live {

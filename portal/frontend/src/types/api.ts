@@ -248,7 +248,28 @@ export interface ProvenanceCve {
   fixed_version?: string
   cisa_kev?: boolean
   nvd_url?: string
+  vendor_advisory_url?: string
   summary: string
+}
+export interface ProvenanceOfficialTool {
+  framework: string
+  module_path: string
+  title: string
+  url: string
+  docs_url?: string
+  key_options?: string[]
+  role_in_case: string
+}
+export interface ProvenancePrimaryReport {
+  publisher: string
+  advisory_id: string
+  title: string
+  published_date: string
+  url: string
+  table_or_section_ref?: string
+  summary: string
+  selection_rationale: string
+  mitre_techniques_from_report?: string[]
 }
 export interface ProvenancePoc {
   source: string
@@ -270,8 +291,14 @@ export interface ProvenanceData {
   preview?: boolean
   public_cves: string[]
   counts: { cves: number; pocs: number; reports: number }
+  has_primary_report?: boolean
+  official_tools_count?: number
+  chain_steps_count?: number
   summary?: string
   cves?: ProvenanceCve[]
+  official_tool_references?: ProvenanceOfficialTool[]
+  primary_incident_report?: ProvenancePrimaryReport
+  chain_traceability_table?: ConceptTable
   poc_sources?: ProvenancePoc[]
   threat_reports?: ProvenanceReport[]
   lab_adaptation?: ConceptTable

@@ -260,9 +260,17 @@ def test_builtin_profiles_mocked_vmrun_execution(cfg, tmp_path, profile, monkeyp
     manifest_file = tmp_path / "approved_baseline.json"
     result = ng.run_noise(cfg, plan, vmx=vmx, user="dfiradmin", output_manifest=manifest_file)
 
-    assert len(calls) == 2
-    copy_args = calls[0][0]
-    exec_args = calls[1][0]
+    if plan["os_family"] == "windows":
+        assert len(calls) == 4
+        assert calls[0][0][:5] == ("-gu", "dfiradmin", "-gp", secret, "createDirectoryInGuest")
+        assert calls[1][0][:5] == ("-gu", "dfiradmin", "-gp", secret, "createDirectoryInGuest")
+        copy_args = calls[2][0]
+        exec_args = calls[3][0]
+        assert copy_args[7] == r"C:\CorpOps\Scripts\DailyOpsMaintenance.ps1"
+    else:
+        assert len(calls) == 2
+        copy_args = calls[0][0]
+        exec_args = calls[1][0]
     assert copy_args[:5] == ("-gu", "dfiradmin", "-gp", secret, "CopyFileFromHostToGuest")
     assert exec_args[:5] == ("-gu", "dfiradmin", "-gp", secret, "runProgramInGuest")
     assert exec_args[5] == vmx.resolve()
@@ -273,6 +281,7 @@ def test_builtin_profiles_mocked_vmrun_execution(cfg, tmp_path, profile, monkeyp
         assert "-EncodedCommand" not in joined_cmd
         assert "-ExecutionPolicy Bypass" not in joined_cmd
         assert "-ExecutionPolicy RemoteSigned" in joined_cmd
+        assert "Benign baseline noise plan" not in result["script"]
     else:
         assert exec_args[6] == "/bin/bash"
 

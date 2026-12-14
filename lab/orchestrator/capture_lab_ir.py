@@ -626,7 +626,7 @@ def stage_external_file(
     }
 
 
-GUEST_WIN_PCAP_DIR = r"C:\Windows\Temp\dfir_pcap"
+GUEST_WIN_PCAP_DIR = r"C:\ProgramData\NetDiag\capture"
 GUEST_LINUX_PCAP_DIR = "/tmp/dfir_pcap"
 DEFAULT_PCAP_SUBNETS = ("10.10.10.0/24", "192.168.213.0/24")
 SAFE_CIDR_RE = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}/(?:[0-9]|[12][0-9]|3[0-2])$")

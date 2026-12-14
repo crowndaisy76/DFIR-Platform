@@ -26,6 +26,14 @@
   - 활성 구축·분석은 성능을 위해 반드시 NVMe SSD(`C:\dfir-hot\`, 30GB 상한, `MAX_PATH` 방지용 짧은 경로)에서 수행한다.
   - 작업 완료 후 대용량 산출물(`.E01`, `.mem`, VM 골든 이미지, `.pcap`, Splunk 백업)은 반드시 `D:\DFIR-Platform\`(Warm)으로 아카이브하고, `python scripts/storage_sync.py sync-cold`로 Google Drive `DFIR-Platform`(Cold)에 **지속적으로 증분 백업**한 뒤 `C:\dfir-hot\`을 비운다. (`LOCAL_CREDENTIALS.txt`·`.env`·`local.yml` 등 민감 파일은 클라우드 백업 및 Git에서 자동 제외한다.)
   - 대용량 증거물/VM 파일은 절대 Git 레포에 커밋하지 않는다(`.gitignore` 준수).
+- **Do — IR 단일 보고서 · 3중 출처 원칙 (`schemas/provenance.schema.json`)**:
+  - 모든 실전 IR 케이스의 `provenance.json`은 반드시 3가지 공식 출처를 갖춰야 한다: ① **공식 CVE 및 벤더 보안 권고**(NVD + Vendor Advisory), ② **공식 도구·모듈 출처**(Rapid7 Metasploit Framework 모듈 소스/문서, Atomic Red Team 등), ③ **단일 공인 침해사고 분석 보고서 1건(`primary_incident_report`)**(예: CISA/FBI Joint CSA, DFIR Report, Mandiant 등).
+  - 후속 공격 체인(Post-Exploitation)은 임의로 지어내거나 여러 보고서를 섞어 짜깁기하지 않고, 반드시 지정한 **단일 핵심 보고서**에 기록된 단계·TTP(Lateral Movement 포함)를 `chain_traceability_table`로 1:1 추적 가능하게 구현한다.
+- **Do — 케이스 제작 현실감 & 안티-아티팩트 원칙 (`docs/CASE_AUTHORING_STANDARDS.md` 필수 준수)**:
+  - **시간 조작 무흔적**: 문제 제작 시각 대신 현실적인 침해 시간대를 적용하되, 게스트 내부 `Set-Date` 실행을 금지한다(`Security 4616`·`Kernel-General 1` 차단). 반드시 전원 꺼짐 스냅샷 부팅 전 VMware `.vmx` 하드웨어 BIOS 시계(`rtc.startTime` + `time.synchronize.* = "FALSE"`)로 설정하며 Base VM 설치일보다 과거로 설정하지 않는다.
+  - **문제 제작 흔적 제거**: 게스트 내부 파일명·경로·주석·환경변수에 `DFIR_CASE_ID`, `dfir_hook_*`, `run_wrapper.ps1`, `Benign baseline noise plan`, `seed=*`, `emulation`, `purple`, `aa22320a` 같은 제작 흔적을 남기지 않는다. 정상 IT 운영 스크립트는 `C:\Windows\Temp\`가 아닌 고정 운영 경로(`C:\CorpOps\Scripts\`, `C:\CorpOps\Deploy\`)에 배치해 공격자 스테이징 경로(`C:\ProgramData\RuntimeBroker\` 등)와 실무 그대로 대비시킨다.
+  - **자원 최적화 다중 호스트**: 동시 실행 VM을 2대(8 GB RAM) 이하로 유지하기 위해 Phase B(`finalize`)에서 공격자 VM을 먼저 삭제한 뒤 내부 타겟(`boot_phase: "finalize"`)을 기동해 실제 Lateral Movement를 수행하고, 호스트별 순차 채증·즉시 Warm(`D:`) 이관·Hot VM 삭제로 SSD 점유를 최소화한다.
+  - 상세 전수 체크리스트는 `docs/CASE_AUTHORING_STANDARDS.md`를 매 케이스 제작 전후로 반드시 확인한다.
 - **Do — 무흔적(Zero-Footprint) Windows Atomic 실행 및 더미값 차단**:
   - `lab/orchestrator/stage2_runners.py`의 Windows Atomic 실행은 기본값 `execution_mode="direct"`(호스트 측 YAML 해석 + `cmd.exe` / 단일 명령 PowerShell 직접 실행 + 더미 기본값 차단 가드)를 사용해 피해 VM의 `PowerShell/Operational 4104`·Sysmon·Prefetch·`$MFT`에 `Invoke-AtomicRedTeam.psm1` 또는 테스트 더미 문자열(`Atomic Red Team`, `atomictest`, `/TN spawn`)이 남지 않게 한다.
 - **Do — 설명 스타일 원칙**:

@@ -52,6 +52,17 @@ properties:
   playbook_template:
     type: string
     description: Relative path to Markdown operator study playbook template with {{...}} placeholders.
+  scenario_clock:
+    type: object
+    additionalProperties: false
+    description: >
+      Optional realistic UTC hardware BIOS RTC clock (rtc.startTime) applied to
+      powered-off target clones BEFORE boot with VMware time sync disabled.
+      Produces zero Security 4616 or Kernel-General 1 clock-change events inside guests.
+    properties:
+      start_utc:
+        type: string
+        format: date-time
   attacker:
     type: object
     additionalProperties: false
@@ -94,6 +105,14 @@ properties:
         role:
           type: string
           default: "vulnerable_target"
+        boot_phase:
+          type: string
+          enum: ["start", "finalize"]
+          default: "start"
+          description: >
+            When 'start' (default), boots during Phase A alongside Kali. When 'finalize',
+            clones and boots in Phase B after Kali is destroyed so multi-host Lateral
+            Movement runs with at most 2 concurrent VMs.
         template:
           type: string
           minLength: 1
@@ -111,6 +130,23 @@ properties:
           type: integer
           minimum: 1
           maximum: 65535
+        host_file_copies:
+          type: array
+          description: Files on the host to copy into the guest VM before setup_script executes.
+          default: []
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - host_path
+              - guest_path
+            properties:
+              host_path:
+                type: string
+                minLength: 1
+              guest_path:
+                type: string
+                minLength: 1
         setup_script:
           type: string
         pre_noise_profile:

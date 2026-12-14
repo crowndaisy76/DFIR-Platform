@@ -241,6 +241,51 @@ def test_provenance_lock_preview_and_unlock(client, monkeypatch):
     assert unlocked["threat_reports"][0]["publisher"] == "CISA"
 
 
+def test_provenance_single_primary_report_locking(client):
+    case_dir = cases.CASES_DIR / "TEST-01"
+    (case_dir / "provenance.json").write_text(json.dumps({
+        "schema_version": 1,
+        "case_id": "TEST-01",
+        "public_cves": ["CVE-2021-44228"],
+        "summary": "Single authoritative report provenance test summary.",
+        "cves": [{"id": "CVE-2021-44228", "affected_software": "Apache Log4j 2.14.1", "summary": "JNDI lookup flaw"}],
+        "official_tool_references": [{
+            "framework": "Metasploit Framework",
+            "module_path": "modules/exploits/multi/http/log4shell_header_injection.rb",
+            "title": "Log4Shell HTTP Header Injection",
+            "url": "https://github.com/rapid7/metasploit-framework",
+            "role_in_case": "Initial access reference",
+        }],
+        "primary_incident_report": {
+            "publisher": "CISA & FBI",
+            "advisory_id": "AA22-320A",
+            "title": "Joint Cybersecurity Advisory AA22-320A",
+            "published_date": "2022-11-16",
+            "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa22-320a",
+            "summary": "Single report anchoring post-exploitation.",
+            "selection_rationale": "Matches Windows target and CVE-2021-44228.",
+        },
+        "chain_traceability_table": {
+            "headers": ["Act", "Report Ref", "Artifact"],
+            "rows": [["Act 1", "T1190", "PCAP"]],
+        },
+    }), encoding="utf-8")
+    locked = ok(client.get(CASE))["provenance"]
+    assert locked["locked"] is True
+    assert locked["has_primary_report"] is True
+    assert locked["official_tools_count"] == 1
+    assert locked["chain_steps_count"] == 1
+    assert "primary_incident_report" not in locked
+    assert "official_tool_references" not in locked
+    assert "chain_traceability_table" not in locked
+
+    preview = ok(client.get(CASE + "?preview_provenance=true"))["provenance"]
+    assert preview["locked"] is False and preview["preview"] is True
+    assert preview["primary_incident_report"]["advisory_id"] == "AA22-320A"
+    assert preview["official_tool_references"][0]["framework"] == "Metasploit Framework"
+    assert len(preview["chain_traceability_table"]["rows"]) == 1
+
+
 @pytest.mark.parametrize(("span", "bucket"), [(65, "00:01"), (3910, "01:05"), (90200, "01:00")])
 def test_search_histogram_summary_truncation(client, monkeypatch, span, bucket):
     fake_rows(monkeypatch, [{"_raw": "evt", "_time": span, "host": "A", "User": ["abc", "def"]},

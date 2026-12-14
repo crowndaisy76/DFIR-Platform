@@ -1,61 +1,157 @@
 {
+  "schema_version": 1,
   "case_id": "IR-01",
-  "public_cves": [],
-  "summary": "IR-01은 단일 CVE 익스플로잇 대신 실전 기업 침해사고에서 가장 빈번하게 관찰되는 다중 호스트 침투 후 행위(Post-Exploitation: 단말 정찰 → 내부 웹/파일 서비스 비인가 조회·스테이징·반출 → 레지스트리 정책 Run 키 시도 및 예약 작업 지속성 확립 → 내부 서버 서비스·방화벽 정찰)를 공식 퍼플팀 카탈로그(Red Canary Atomic Red Team)와 시나리오 맞춤 로컬 훅(hook)의 조합으로 2대 동시 가동 VM에서 100% 실제 실행·채증한 사건입니다.",
-  "cves": [],
-  "poc_sources": [
+  "public_cves": [
+    "CVE-2021-44228"
+  ],
+  "summary": "IR-01은 공식 CVE 및 Apache 벤더 보안 권고(CVE-2021-44228), 공식 공개 보안 프레임워크 출처(Metasploit Framework 및 Red Canary Atomic Red Team), 그리고 단일 공인 침해사고 분석 보고서 1건(CISA & FBI Joint CSA AA22-320A)에 기록된 전체 공격 체인(초기 침투 → 지속성·정찰 → 내부 Windows 서버 RDP 측면 이동 → 터널 구성·리소스 점유)을 1:1로 매핑해 격리된 VMnet8 2대 Windows Server 2022 호스트(srv-edge01 → srv-int01)에서 실제 실행·채증한 사건입니다.",
+  "cves": [
     {
-      "source": "Red Canary Atomic Red Team",
-      "ref_id": "T1082 #1 · T1087.001 #8 · T1049 #1 · T1057 #2",
-      "title": "Windows Host, Account, Network Connection, and Process Discovery Atomics",
-      "url": "https://github.com/redcanaryco/atomic-red-team/tree/master/atomics",
-      "how_used_in_case": "Act 1에서 ir01-wkstn01(win10-22h2-base)에 오프라인 Atomic 번들로 실행하여 systeminfo.exe, net.exe, cmdkey.exe, netstat.exe, tasklist.exe의 실제 Sysmon EventCode=1, Security 4688, Prefetch(.pf)를 생성했습니다."
-    },
-    {
-      "source": "Red Canary Atomic Red Team",
-      "ref_id": "T1547.001 #12",
-      "title": "HKCU Policy Settings Explorer Run Key Persistence (Parameterized Value Name)",
-      "url": "https://github.com/redcanaryco/atomic-red-team/tree/master/atomics/T1547.001",
-      "how_used_in_case": "Act 3a에서 테스트 더미 문자열 없이 시나리오 이름(FinanceSyncAgent)과 payload 파라미터를 주입해 Policies\\Explorer\\Run 지속성 등록 시도를 실행했으며, 상위 Policies 키 부재로 실패 후 Act 3b 예약 작업(FinanceLedgerSync)으로 폴백하는 실전 흐름을 구성했습니다."
-    },
-    {
-      "source": "Red Canary Atomic Red Team",
-      "ref_id": "T1007 #2 · T1016 #2",
-      "title": "System Service Discovery (net start) & Windows Firewall Rules Discovery (netsh advfirewall)",
-      "url": "https://github.com/redcanaryco/atomic-red-team/tree/master/atomics/T1016",
-      "how_used_in_case": "Act 4에서 내부 정산 서버 ir01-srvfile01(winserver2022-b)에 C:\\ProgramData\\svc_inventory.txt 출력 인자를 지정해 실행하여 다중 호스트 침해 범위(Scope) 확장 흔적을 서버 EVTX/Sysmon에 기록했습니다."
+      "id": "CVE-2021-44228",
+      "cvss": "10.0 Critical",
+      "affected_software": "Apache Log4j2 2.0-beta9 through 2.14.1 (Java 8 runtime)",
+      "fixed_version": "Apache Log4j2 2.17.1+ (2.15.0 / 2.16.0 후속 패치 포함)",
+      "cisa_kev": true,
+      "nvd_url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44228",
+      "vendor_advisory_url": "https://logging.apache.org/log4j/2.x/security.html",
+      "summary": "Apache Log4j2의 기본 메시지 조회(Message Lookup) 기능이 신뢰할 수 없는 HTTP 헤더·매개변수 로그 문자열을 평가하는 과정에서 원격 디렉터리(JNDI) 조회를 허용해 원격 코드 실행으로 이어지는 치명적 취약점입니다."
     }
   ],
+  "official_tool_references": [
+    {
+      "framework": "Metasploit Framework",
+      "module_path": "modules/auxiliary/scanner/http/log4shell_scanner.rb",
+      "title": "Rapid7 Log4Shell HTTP Scanner & Header Injection Documentation",
+      "url": "https://github.com/rapid7/metasploit-framework",
+      "docs_url": "https://docs.metasploit.com/",
+      "key_options": [
+        "RHOSTS",
+        "RPORT",
+        "TARGETURI",
+        "HTTP_HEADER"
+      ],
+      "role_in_case": "1막 경계 Java 게이트웨이(srv-edge01:8080)의 HTTP 요청 헤더 로깅 경로를 검증하는 공식 프레임워크 참고 출처로 연결됩니다."
+    },
+    {
+      "framework": "Red Canary Atomic Red Team",
+      "module_path": "atomics/T1082 · T1087.001 · T1049 · T1057 · T1021.001",
+      "title": "Windows System/Account/Network/Process Discovery & RDP Lateral Movement Atomics",
+      "url": "https://github.com/redcanaryco/atomic-red-team/tree/master/atomics",
+      "docs_url": "https://atomicredteam.io/",
+      "key_options": [
+        "T1082 #1",
+        "T1087.001 #8",
+        "T1049 #1",
+        "T1057 #2",
+        "T1021.001 #1"
+      ],
+      "role_in_case": "호스트 측 YAML 직접 해석(execution_mode=direct)으로 더미 문자열 없이 경계·내부 서버의 정찰 및 실제 RDP 측면 이동(srv-edge01 → srv-int01:3389)을 실행해 순수 OS 아티팩트를 생성했습니다."
+    }
+  ],
+  "primary_incident_report": {
+    "publisher": "CISA & FBI",
+    "advisory_id": "AA22-320A",
+    "title": "Iranian Government-Sponsored APT Actors Compromise Federal Network, Deploy Crypto Miner, Credential Harvester",
+    "published_date": "2022-11-16",
+    "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa22-320a",
+    "table_or_section_ref": "Table 1: MITRE ATT&CK Techniques",
+    "summary": "미 연방 민간 기관의 미패치 Windows 기반 Java 경계 서버(VMware Horizon)가 CVE-2021-44228(Log4Shell)로 초기 침투된 뒤, SYSTEM 권한 예약 작업(RuntimeBroker)으로 지속성을 확보하고 내부 정찰 및 RDP(T1021.001) 측면 이동으로 내부 서버까지 장악해 리버스 프록시 터널(Ngrok, T1090)과 리소스 점유 워크로드(XMRig, T1496)를 배포한 실전 침해사고 공동 권고문입니다.",
+    "selection_rationale": "여러 침해사고 보고서를 임의로 조합하지 않고 단일 공인 보고서 1건으로 전체 체인을 일관되게 고정하기 위해 채택했습니다. 초기 침투 취약점(CVE-2021-44228), 대상 OS(Windows Server), 후속 지속성(T1053.005)·내부 정찰·RDP 측면 이동(T1021.001)·터널/리소스 점유(T1090/T1496)가 모두 단일 보고서 원문과 Table 1에 완결적으로 기록되어 있습니다.",
+    "mitre_techniques_from_report": [
+      "T1190",
+      "T1059.001",
+      "T1053.005",
+      "T1082",
+      "T1087.001",
+      "T1049",
+      "T1057",
+      "T1021.001",
+      "T1090",
+      "T1496"
+    ]
+  },
+  "chain_traceability_table": {
+    "headers": [
+      "단계",
+      "단일 보고서 원문 근거 (CISA AA22-320A)",
+      "MITRE ATT&CK",
+      "격리 랩 실제 실행 방식",
+      "채증된 포렌식 증거"
+    ],
+    "rows": [
+      [
+        "Act 1. 초기 침투",
+        "미패치 Windows 기반 Java 경계 서버의 CVE-2021-44228 취약점 악용",
+        "T1190",
+        "srv-edge01(Windows Server 2022)에서 Apache Log4j2 2.14.1 기반 CorpGatewayPortal(:8080) 실제 구동 및 Kali 검증 트래픽 수신",
+        "IR01_vmnet8_capture.pcap, IR01_srv-edge01_gateway.log, IR01_srv-edge01_access.log, Sysmon EC=1/3"
+      ],
+      [
+        "Act 2. 지속성 확보",
+        "RuntimeBroker 명칭의 일일 SYSTEM 권한 예약 작업 등록",
+        "T1053.005 / T1059.001",
+        "srv-edge01에 C:\\ProgramData\\RuntimeBroker\\RuntimeBrokerSvc.ps1 및 일일 SYSTEM 예약 작업 RuntimeBrokerService 등록 (정상 승인 작업 CorpGatewayHealthCheck 대비)",
+        "C:\\Windows\\System32\\Tasks\\RuntimeBrokerService XML, Security 4698, TaskScheduler Operational, Sysmon EC=1/11, PowerShell 4104"
+      ],
+      [
+        "Act 3. 경계 서버 정찰",
+        "침해된 경계 서버 내 OS·계정·네트워크·프로세스 정보 수집",
+        "T1082 / T1087.001 / T1049 / T1057",
+        "공식 Atomic Red Team 호스트 해석 직접 실행(systeminfo, net user, netstat, tasklist) — 더미 문자열 0건",
+        "Sysmon EC=1, Security 4688, Prefetch(.pf)"
+      ],
+      [
+        "Act 4. 내부 측면 이동",
+        "경계 서버에서 내부 Windows 호스트로 RDP 원격 서비스 측면 이동",
+        "T1021.001",
+        "Phase B에서 srv-int01(Windows Server 2022) 기동 후 공식 Atomic T1021.001 #1로 srv-edge01 → srv-int01:3389 실제 RDP 연결 수행",
+        "IR01_vmnet8_capture.pcap(TCP 3389), srv-edge01 RDPClient 1024/1102·Sysmon EC=3·Terminal Server Client MRU, srv-int01 Security 4624(LogonType=10)·RemoteConnectionManager 1149·LocalSessionManager 21/24"
+      ],
+      [
+        "Act 5. 내부 서버 정찰·지속성·상주 워크로드",
+        "내부 호스트 정찰, 리버스 프록시(Ngrok) 터널 구성 및 리소스 점유 워크로드(XMRig) 배포",
+        "T1082 / T1087.001 / T1053.005 / T1090 / T1496",
+        "srv-int01 내부 정찰 + C:\\ProgramData\\RuntimeBroker\\edge-tunnel.yml·worker-pool.json 구성 + 무해한 상주 워커 프로세스 실행(외부 통신·실제 채굴 없음)",
+        "IR01_ir01-srv-int01.dmp(Volatility 3 pslist/cmdline), KAPE($MFT/Tasks/EVTX), 골든 VM ir01-srv-int01"
+      ]
+    ]
+  },
   "threat_reports": [
     {
-      "publisher": "MITRE ATT&CK Enterprise",
-      "title": "Scheduled Task/Job: Scheduled Task (T1053.005) & Boot or Logon Autostart Execution (T1547.001)",
-      "url": "https://attack.mitre.org/techniques/T1053/005/",
-      "published_date": "2024-10-31",
-      "relevant_ttps": "레지스트리 정책 Run 키 등록 실패 시 schtasks.exe /Create로 C:\\Windows\\System32\\Tasks XML 예약 작업을 생성해 일일 지속성을 확립하고 Sysmon EventCode=1/11 및 Tasks XML로 교차 검증하는 패턴"
-    },
-    {
-      "publisher": "NIST SP 800-86 / IETF RFC 3227",
-      "title": "Guidelines for Evidence Collection and Archiving (Order of Volatility)",
+      "publisher": "IETF / NIST",
+      "title": "RFC 3227 Guidelines for Evidence Collection and Archiving (Order of Volatility)",
       "url": "https://datatracker.ietf.org/doc/html/rfc3227",
       "published_date": "2002-02-01",
-      "relevant_ttps": "휘발성 메모리(IR01_ir01-wkstn01.dmp)와 네트워크 트래픽(IR01_vmnet8_capture.pcap)을 비휘발성 디스크 트리아지(KAPE)보다 우선 확보하여 상주 프로세스(PID 6080)와 전송 페이로드(q4_payroll_pkg.zip)를 무손실 입증"
-    },
-    {
-      "publisher": "MITRE ATT&CK Enterprise",
-      "title": "Archive Collected Data (T1560.001) & Exfiltration Over C2 / Internal HTTP Drop (T1041)",
-      "url": "https://attack.mitre.org/techniques/T1560/001/",
-      "published_date": "2024-10-31",
-      "relevant_ttps": "내부 정산 API에서 기밀 CSV 원장을 조회해 로컬 스테이징 경로(C:\\Users\\Public\\staging)에 ZIP 압축 후 비표준 User-Agent(FinanceSync-Client/2.4)로 HTTP POST 반출"
+      "relevant_ttps": "보조 채증 표준: 네트워크 패킷(PCAP)과 휘발성 메모리(.dmp)를 디스크 트리아지(KAPE)보다 선행 채증하고 모든 증거의 SHA-256 해시 무결성을 기록"
     }
   ],
   "lab_adaptation": {
-    "headers": ["구분", "실제 기업 침해사고 패턴", "IR-01 랩 토폴로지 구현 (100% 실제 실행)"],
+    "headers": [
+      "구분",
+      "CISA AA22-320A 원문 환경",
+      "IR-01 격리 랩 구현 및 안전 조치"
+    ],
     "rows": [
-      ["네트워크 토폴로지", "업무 단말(Win10)과 내부 정산/파일 서버(WinServer)가 동일 내부망에서 HTTP 통신", "VMware VMnet8(10.10.10.0/24)에서 ir01-wkstn01(10.10.10.36)과 ir01-srvfile01(10.10.10.37) 동시 가동"],
-      ["패킷 채증", "네트워크 탭 또는 서버 NIC 미러링으로 평문 내부 HTTP 유출 트래픽 확보", "서버 게스트 커널 pktmon.exe에 VMnet8 서브넷 필터 적용 → etl2pcap + editcap으로 1.64 MB 무손실 PCAP 확보"],
-      ["단말·서버 행위 재현", "정찰 → 기밀 원장 조회·압축·업로드 → 지속성 확보(시도→예약 작업) → 내부 서버 정찰", "공식 Atomic Red Team 파라미터 실행(Act 1·3a·4) + 시나리오 맞춤 hook(Act 2·3b) 조합, 테스트 더미값 제거"],
-      ["정상 노이즈 및 오탐 장치", "운영팀 변경 티켓, 정상 certutil 해시 확인, 사후 대응 KAPE 실행 흔적 혼재", "Stage 1 노이즈 엔진(office-worker + CHG-2026-4102) + 사후 KAPE 수집 흔적 자연 포함"]
+      [
+        "경계 취약 서비스",
+        "인터넷에 노출된 미패치 Windows 기반 VMware Horizon 서버 (Log4j2 2.14.1 내장)",
+        "VMware VMnet8(10.10.10.0/24) 격리망의 Windows Server 2022(srv-edge01)에서 공식 Apache Log4j2 2.14.1 기반 CorpGatewayPortal(:8080) 구동"
+      ],
+      [
+        "측면 이동 대상",
+        "내부 Active Directory 도메인 컨트롤러 및 내부 서버로 RDP 측면 이동",
+        "동시 VM 2대(8 GB RAM) 자원 제약 내에서 Phase B에 내부 Windows Server 2022(srv-int01)를 기동해 실제 TCP 3389 RDP 측면 이동 수행"
+      ],
+      [
+        "자격 증명 덤프·채굴·외부 터널 안전 치환",
+        "실제 Mimikatz 실행, 외부 Ngrok 터널 연결 및 XMRig 실제 암호화폐 채굴 수행",
+        "호스트 보안 및 네트워크 격리를 위해 악성 바이너리·외부 통신·실제 CPU 채굴을 제외하고, 합법적 계정 조회·로컬 터널 설정 파일(edge-tunnel.yml)·무해한 상주 워커 프로세스로 포렌식 아티팩트 패턴만 안전하게 재현"
+      ],
+      [
+        "시각 현실감 및 제작 흔적 차단",
+        "야간 시간대 침해 및 정상 기업 서버 운영 로그 혼재",
+        "부팅 전 VMware BIOS RTC(rtc.startTime)로 야간 UTC 시각을 적용해 Security 4616 시간 변경 이벤트 0건 유지, 정상 운영 스크립트는 C:\\CorpOps\\Scripts\\ 고정 경로에 배치"
+      ]
     ]
   }
 }

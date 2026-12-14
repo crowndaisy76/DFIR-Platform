@@ -279,3 +279,175 @@ def test_purple_session_finalize_captures_ingests_archives_and_updates_study_log
     assert "채증 및 아카이브 결과" in log_after
     assert "PT_capture.pcap" in log_after
 
+
+def test_purple_session_staged_lateral_movement_rtc_and_redaction(
+    purple_cfg: Config, tmp_path: Path, monkeypatch
+):
+    lab_dir = tmp_path / "staged_lab"
+    lab_dir.mkdir()
+    bundle = lab_dir / "bundle.zip"
+    bundle.write_bytes(b"PK\x05\x06" + b"\x00" * 18)
+    (lab_dir / "attack_playbook.md").write_text(
+        "# {{CASE_ID}}\nEdge={{TARGET_WEB01_IP}}\nInt={{TARGET_INT01_IP}}\n",
+        encoding="utf-8",
+    )
+    spec_file = lab_dir / "purple_lab.yaml"
+    write_yaml(
+        spec_file,
+        {
+            "schema_version": 1,
+            "case_id": "PURPLE-LM",
+            "title": "Staged Two-Victim Lateral Movement Test",
+            "track": "Enterprise IR",
+            "difficulty": "intermediate",
+            "public_cves": ["CVE-2021-44228"],
+            "mitre_attack": ["T1190", "T1021.001"],
+            "splunk_index": "case_purple_lm",
+            "playbook_template": "attack_playbook.md",
+            "scenario_clock": {"start_utc": "2026-12-10T16:35:00Z"},
+            "attacker": {"alias": "kali", "template": "kali-rolling-base", "gui": True},
+            "targets": [
+                {
+                    "alias": "web01",
+                    "boot_phase": "start",
+                    "template": "linux-ubuntu2204-server",
+                    "golden_vm_name": "lm-web01",
+                    "service_port": 8080,
+                    "host_file_copies": [{"host_path": str(bundle), "guest_path": "/tmp/bundle.zip"}],
+                    "capture_memory": False,
+                    "capture_triage": True,
+                    "freeze_golden": False,
+                },
+                {
+                    "alias": "int01",
+                    "boot_phase": "finalize",
+                    "template": "linux-ubuntu2204-server",
+                    "golden_vm_name": "lm-int01",
+                    "capture_memory": False,
+                    "capture_triage": True,
+                    "freeze_golden": False,
+                },
+            ],
+            "pcap_capture": {"node": "web01", "filename": "LM_capture.pcap", "subnet": "10.10.10.0/24"},
+            "post_attack_steps": [
+                {
+                    "id": "rdp-lm",
+                    "node": "web01",
+                    "adapter": "atomic",
+                    "atomic_tests": [
+                        {
+                            "technique_id": "T1021.001",
+                            "test_number": 1,
+                            "input_args": {
+                                "target_host": "{{TARGET_INT01_IP}}",
+                                "username": "{{TARGET_INT01_USER}}",
+                                "password": "{{TARGET_INT01_PASSWORD}}",
+                            },
+                        }
+                    ],
+                }
+            ],
+        },
+    )
+
+    study_log = tmp_path / "lm_study.md"
+    events: list[str] = []
+    vmx_by_name: dict[str, Path] = {}
+    atomic_seen: list[dict] = []
+
+    monkeypatch.setattr(ps, "_study_log_path", lambda cid: study_log)
+    monkeypatch.setattr(
+        ps.creds,
+        "resolve_credentials",
+        lambda cfg, tpl, user=None, password=None, required=True: (user or "opsadmin", "Sup3rSecr3t!"),
+    )
+
+    def fake_clone(cfg, tpl, name, snapshot=None):
+        events.append(f"clone:{name}")
+        vm_dir = cfg.location("hot", "active_vms") / name
+        vm_dir.mkdir(parents=True, exist_ok=True)
+        vmx = vm_dir / f"{name}.vmx"
+        vmx.write_text('displayName = "' + name + '"\n', encoding="utf-8")
+        vmx_by_name[name] = vmx
+        return vmx
+
+    def fake_destroy(cfg, name):
+        events.append(f"destroy:{name}")
+
+    monkeypatch.setattr(ps.vm, "clone", fake_clone)
+    monkeypatch.setattr(ps.vm, "destroy", fake_destroy)
+    monkeypatch.setattr(ps.vm, "vmrun", lambda *a, **kw: "")
+    monkeypatch.setattr(ps.lp, "wait_for_guest_rpc", lambda *a, **kw: {"ready": True})
+
+    def fake_ip(cfg, vmx, timeout_s=120):
+        s = str(vmx)
+        if "kali" in s:
+            return "10.10.10.50"
+        if "int01" in s:
+            return "10.10.10.52"
+        return "10.10.10.51"
+
+    monkeypatch.setattr(ps.topo, "_discover_guest_ip", fake_ip)
+    monkeypatch.setattr(ps.cap, "start_guest_pcap", lambda *a, **kw: {"status": "capturing"})
+
+    def fake_atomic(cfg, **kw):
+        atomic_seen.append(kw["atomic_tests"])
+        return {"ran": kw["atomic_tests"], "echo": "pw=Sup3rSecr3t!"}
+
+    monkeypatch.setattr(ps.s2, "run_atomic_adapter", fake_atomic)
+
+    def fake_stop_pcap(cfg, vmx, case_id, os_fam, user, pw, *, dest_name=None):
+        p = cfg.location("hot", "staging") / case_id / (dest_name or "cap.pcap")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"\xd4\xc3\xb2\xa1" + b"\x00" * 20)
+        return {"type": "pcap", "filename": str(p), **ps.fingerprint(p)}
+
+    def fake_linux_triage(cfg, vmx, case_id, user, pw, *, host_label=None):
+        p = cfg.location("hot", "staging") / case_id / f"{case_id}_{host_label}_triage.tar.gz"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(f"tar-{host_label}".encode("utf-8"))
+        return {"type": "triage_archive", "filename": str(p), **ps.fingerprint(p)}
+
+    monkeypatch.setattr(ps.cap, "stop_and_retrieve_guest_pcap", fake_stop_pcap)
+    monkeypatch.setattr(ps.cap, "collect_linux_triage", fake_linux_triage)
+    monkeypatch.setattr(ps.ingest_logs, "ingest_to_splunk", lambda cfg, src, **kw: {"source": str(src), "events": 5})
+
+    state = ps.start_session(purple_cfg, spec_file)
+    assert state["deferred_targets"] == ["int01"]
+    assert "clone:purple-purple-lm-int01" not in events
+    # Phase-A VM must have hardware BIOS RTC written to .vmx
+    edge_vmx_text = vmx_by_name["purple-purple-lm-web01"].read_text(encoding="utf-8")
+    assert 'rtc.startTime = "' in edge_vmx_text
+    assert 'tools.syncTime = "FALSE"' in edge_vmx_text
+
+    res = ps.finalize_session(
+        purple_cfg,
+        "PURPLE-LM",
+        ingest_splunk=True,
+        archive=True,
+        cold=False,
+        clean_hot=True,
+        write_manifest=False,
+        destroy_work_vms=True,
+        settle_seconds=0,
+    )
+    assert res["status"] == "finalized"
+    # Attacker Kali must be destroyed BEFORE deferred internal target int01 is cloned (max 2 VMs)
+    assert events.index("destroy:purple-purple-lm-kali") < events.index("clone:purple-purple-lm-int01")
+    # Deferred target int01 also receives hardware BIOS rtc.startTime
+    int_vmx_text = vmx_by_name["purple-purple-lm-int01"].read_text(encoding="utf-8")
+    assert 'rtc.startTime = "' in int_vmx_text
+    # Runtime placeholders expanded cleanly for Atomic adapter
+    assert atomic_seen[0][0]["input_args"]["target_host"] == "10.10.10.52"
+    assert atomic_seen[0][0]["input_args"]["password"] == "Sup3rSecr3t!"
+    # Sequential Warm archive holds all 3 artifacts (PCAP + both host triages) with zero leftover Hot staging
+    vault_hashes = json.loads(
+        (purple_cfg.location("warm", "evidence_vault") / "PURPLE-LM" / "hashes.json").read_text(encoding="utf-8")
+    )
+    assert set(vault_hashes["files"].keys()) == {
+        "LM_capture.pcap",
+        "PURPLE-LM_lm-web01_triage.tar.gz",
+        "PURPLE-LM_lm-int01_triage.tar.gz",
+    }
+
+

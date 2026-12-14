@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "case_id": "TEMPLATE-01",
+  "public_cves": ["CVE-2021-44228"],
+  "summary": "이 사건은 공식 CVE 권고, 공식 Metasploit/프레임워크 문서, 그리고 단일 공인 침해사고 분석 보고서 1건의 공격 체인을 1:1로 매핑해 격리 랩에서 실제 실행·채증한 사건입니다.",
+  "cves": [
+    {
+      "id": "CVE-2021-44228",
+      "cvss": "10.0 Critical",
+      "affected_software": "Affected Software Version Range",
+      "fixed_version": "Patched Version",
+      "cisa_kev": true,
+      "nvd_url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44228",
+      "vendor_advisory_url": "https://logging.apache.org/log4j/2.x/security.html",
+      "summary": "취약점의 근본 원인과 방어 관점 핵심 요약을 기록합니다."
+    }
+  ],
+  "official_tool_references": [
+    {
+      "framework": "Metasploit Framework",
+      "module_path": "modules/exploits/multi/http/example_module.rb",
+      "title": "Official Rapid7 Metasploit Module Reference",
+      "url": "https://github.com/rapid7/metasploit-framework",
+      "docs_url": "https://docs.metasploit.com/",
+      "key_options": ["RHOSTS", "RPORT", "TARGETURI"],
+      "role_in_case": "1막 초기 침투 단계에서 검증된 공식 모듈 출처와 주요 옵션을 기술합니다."
+    }
+  ],
+  "primary_incident_report": {
+    "publisher": "CISA & FBI",
+    "advisory_id": "AA22-320A",
+    "title": "Single Authoritative Incident Advisory Title",
+    "published_date": "2022-11-16",
+    "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa22-320a",
+    "table_or_section_ref": "Table 1: MITRE ATT&CK Techniques",
+    "summary": "단일 보고서에 기록된 실제 침해사고 흐름을 요약합니다.",
+    "selection_rationale": "여러 보고서를 짜깁기하지 않고 이 단일 보고서를 채택한 기술적 이유(OS 일치, CVE 일치, 전체 체인 완결성)를 명시합니다.",
+    "mitre_techniques_from_report": ["T1190", "T1059.001", "T1053.005"]
+  },
+  "chain_traceability_table": {
+    "headers": ["단계", "단일 보고서 원문 근거", "MITRE ATT&CK", "랩 실행 방식", "채증된 포렌식 증거"],
+    "rows": [
+      [
+        "Act 1. 초기 침투",
+        "보고서 초기 침투 섹션",
+        "T1190",
+        "격리 VMnet8 취약 서비스 대상 실행",
+        "PCAP, 웹 서비스 로그, Sysmon EventCode=1/3"
+      ]
+    ]
+  },
+  "lab_adaptation": {
+    "headers": ["항목", "실제 보고서 환경", "격리 랩 구현 및 안전 조치"],
+    "rows": [
+      [
+        "네트워크 격리",
+        "인터넷 노출 경계 서버",
+        "VMware VMnet8(10.10.10.0/24) 격리 대역 내 로컬 통신으로 한정"
+      ]
+    ]
+  }
+}

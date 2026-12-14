@@ -1,0 +1,164 @@
+schema_version: 1
+case_id: "IR-01"
+title: "경계 Java 게이트웨이 Log4Shell(CVE-2021-44228) 침투 및 내부 서버 RDP 측면 이동(CISA AA22-320A)"
+track: "Enterprise IR"
+difficulty: "intermediate"
+public_cves:
+  - "CVE-2021-44228"
+mitre_attack:
+  - "T1190"
+  - "T1059.001"
+  - "T1053.005"
+  - "T1082"
+  - "T1087.001"
+  - "T1049"
+  - "T1057"
+  - "T1021.001"
+  - "T1090"
+  - "T1496"
+splunk_index: "case_ir_01"
+playbook_template: "attack_playbook.md"
+
+# Hardware BIOS RTC start time (2026-12-10 16:35:00Z = 2026-12-11 01:35 KST)
+# Applied to VMware .vmx before cold boot so zero Event ID 4616 clock-change traces exist
+scenario_clock:
+  start_utc: "2026-12-10T16:35:00Z"
+
+attacker:
+  alias: "kali"
+  template: "kali-rolling-base"
+  snapshot: "clean-base"
+  user: "kali"
+  gui: true
+  desktop_playbook_path: "/home/kali/Desktop/ATTACK_PLAYBOOK.md"
+
+targets:
+  - alias: "srv-edge01"
+    role: "dmz_java_gateway"
+    boot_phase: "start"
+    template: "winserver2022-base"
+    snapshot: "clean-monitored"
+    golden_vm_name: "ir01-srv-edge01"
+    user: "dfiradmin"
+    service_port: 8080
+    host_file_copies:
+      - host_path: "D:\\DFIR-Platform\\purple-team\\log4j-win-app\\corpgateway_bundle.zip"
+        guest_path: "C:\\Windows\\Temp\\corpgateway_bundle.zip"
+    setup_script: "deploy_gateway.ps1"
+    pre_noise_profile: "file-server-ops"
+    post_noise_profile: "file-server-ops"
+    capture_memory: true
+    capture_triage: true
+    kape_target: "!SANS_Triage"
+    extra_guest_files:
+      - guest_path: "C:\\CorpGateway\\logs\\gateway.log"
+        filename: "IR01_srv-edge01_gateway.log"
+        sourcetype: "syslog"
+      - guest_path: "C:\\CorpGateway\\logs\\access.log"
+        filename: "IR01_srv-edge01_access.log"
+        sourcetype: "syslog"
+      - guest_path: "C:\\CorpGateway\\logs\\ops_health_probe.log"
+        filename: "IR01_srv-edge01_ops_probe.log"
+        sourcetype: "syslog"
+    freeze_golden: true
+
+  - alias: "srv-int01"
+    role: "internal_corp_server"
+    boot_phase: "finalize"
+    template: "winserver2022-base"
+    snapshot: "clean-monitored"
+    golden_vm_name: "ir01-srv-int01"
+    user: "dfiradmin"
+    setup_script: "deploy_filesrv.ps1"
+    pre_noise_profile: "file-server-ops"
+    post_noise_profile: "file-server-ops"
+    capture_memory: true
+    capture_triage: true
+    kape_target: "!SANS_Triage"
+    extra_guest_files:
+      - guest_path: "C:\\CorpData\\Operations\\verify_shares.log"
+        filename: "IR01_srv-int01_ops_verify.log"
+        sourcetype: "syslog"
+    freeze_golden: true
+
+pcap_capture:
+  node: "srv-edge01"
+  filename: "IR01_vmnet8_capture.pcap"
+  subnet: "10.10.10.0/24"
+
+# Post-exploitation telemetry chain mapped 1:1 to CISA & FBI Joint CSA AA22-320A (Table 1)
+post_attack_steps:
+  - id: "act2-edge-persistence"
+    node: "srv-edge01"
+    adapter: "hook"
+    hook:
+      script_path: "rb_sched.ps1"
+      target: "guest"
+      guest_dir_tag: "C:\\ProgramData\\RuntimeBroker"
+      timeout_seconds: 120
+    delay_after_seconds: 10
+
+  - id: "act3-edge-discovery"
+    node: "srv-edge01"
+    adapter: "atomic"
+    atomic_tests:
+      - technique_id: "T1082"
+        test_number: 1
+        label: "Host System Information Discovery"
+        delay_seconds: 4
+      - technique_id: "T1087.001"
+        test_number: 8
+        label: "Local Account Enumeration"
+        delay_seconds: 4
+      - technique_id: "T1049"
+        test_number: 1
+        label: "Active Network Connections Discovery"
+        delay_seconds: 4
+      - technique_id: "T1057"
+        test_number: 2
+        label: "Running Process Discovery"
+        delay_seconds: 4
+    delay_after_seconds: 12
+
+  - id: "act4-rdp-lateral-movement"
+    node: "srv-edge01"
+    adapter: "atomic"
+    atomic_tests:
+      - technique_id: "T1021.001"
+        test_number: 1
+        label: "RDP Lateral Movement to srv-int01"
+        input_args:
+          target_host: "{{TARGET_SRV_INT01_IP}}"
+          domain: ""
+          username: "{{TARGET_SRV_INT01_USER}}"
+          password: "{{TARGET_SRV_INT01_PASSWORD}}"
+        delay_seconds: 5
+    delay_after_seconds: 15
+
+  - id: "act5-int-discovery"
+    node: "srv-int01"
+    adapter: "atomic"
+    atomic_tests:
+      - technique_id: "T1082"
+        test_number: 1
+        label: "Internal Server System Information Discovery"
+        delay_seconds: 4
+      - technique_id: "T1087.001"
+        test_number: 8
+        label: "Internal Server Local Account Enumeration"
+        delay_seconds: 4
+      - technique_id: "T1057"
+        test_number: 2
+        label: "Internal Server Running Process Discovery"
+        delay_seconds: 4
+    delay_after_seconds: 10
+
+  - id: "act6-int-worker-and-tunnel"
+    node: "srv-int01"
+    adapter: "hook"
+    hook:
+      script_path: "rb_worker.ps1"
+      target: "guest"
+      guest_dir_tag: "C:\\ProgramData\\RuntimeBroker"
+      timeout_seconds: 120
+    delay_after_seconds: 10

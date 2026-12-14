@@ -21,8 +21,14 @@ from scripts import drive_archive
 def validate(cfg, case_dir):
     errors = []
     cases = {}
-    for filename, schema_name in [("case_manifest.yaml", "case_manifest.schema.yaml"),
-                                  ("ground_truth.json", "ground_truth.schema.json")]:
+    targets = [
+        ("case_manifest.yaml", "case_manifest.schema.yaml"),
+        ("ground_truth.json", "ground_truth.schema.json"),
+    ]
+    prov_file = Path(case_dir) / "provenance.json"
+    if prov_file.is_file():
+        targets.append(("provenance.json", "provenance.schema.json"))
+    for filename, schema_name in targets:
         try:
             path = Path(case_dir) / filename
             schema = read_yaml(cfg.root / "schemas" / schema_name)
@@ -38,11 +44,12 @@ def validate(cfg, case_dir):
                 cases[filename] = data.get("case_id")
         except (OSError, ValueError, PlatformError) as exc:
             errors.append(f"{filename}: {exc}")
-    if len(cases) == 2 and cases["case_manifest.yaml"] != cases["ground_truth.json"]:
-        errors.append("case_id differs between the manifest and ground truth")
+    if len(set(cases.values())) > 1:
+        errors.append("case_id differs across case_manifest.yaml, ground_truth.json, and provenance.json")
     if errors:
         raise PlatformError("\n".join(errors))
-    return f"PASS {case_dir}: case_manifest.yaml and ground_truth.json"
+    checked_names = ", ".join(name for name, _ in targets)
+    return f"PASS {case_dir}: {checked_names}"
 
 
 def status(cfg):

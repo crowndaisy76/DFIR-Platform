@@ -110,12 +110,20 @@ def _build_provenance(case_id: str, manifest: dict, case_dir, *, unlocked: bool,
     if not prov_path.is_file():
         return None
     raw = json.loads(checked_path(prov_path).read_text(encoding="utf-8-sig"))
+    primary_report = raw.get("primary_incident_report")
+    official_tools = raw.get("official_tool_references") or []
+    chain_rows = (raw.get("chain_traceability_table") or {}).get("rows") or []
     counts = dict(
         cves=len(raw.get("cves", [])),
-        pocs=len(raw.get("poc_sources", [])),
-        reports=len(raw.get("threat_reports", [])),
+        pocs=len(raw.get("poc_sources", [])) + len(official_tools),
+        reports=len(raw.get("threat_reports", [])) + (1 if primary_report else 0),
     )
     public_cves = list(raw.get("public_cves") or manifest.get("public_cves") or [])
+    meta_summary = dict(
+        has_primary_report=bool(primary_report),
+        official_tools_count=len(official_tools),
+        chain_steps_count=len(chain_rows),
+    )
     if not unlocked:
         return dict(
             case_id=case_id,
@@ -123,6 +131,7 @@ def _build_provenance(case_id: str, manifest: dict, case_dir, *, unlocked: bool,
             preview=False,
             public_cves=public_cves,
             counts=counts,
+            **meta_summary,
         )
     return {
         **raw,
@@ -131,6 +140,7 @@ def _build_provenance(case_id: str, manifest: dict, case_dir, *, unlocked: bool,
         "preview": preview,
         "public_cves": public_cves,
         "counts": counts,
+        **meta_summary,
     }
 
 

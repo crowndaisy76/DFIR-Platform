@@ -76,6 +76,43 @@ def _utc_now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+VMX_TIME_SYNC_FALSE = {
+    "tools.syncTime": "FALSE",
+    "time.synchronize.continue": "FALSE",
+    "time.synchronize.restore": "FALSE",
+    "time.synchronize.resume.disk": "FALSE",
+    "time.synchronize.shrink": "FALSE",
+    "time.synchronize.tools.startup": "FALSE",
+    "time.synchronize.tools.enable": "FALSE",
+}
+
+
+def _apply_vmware_rtc_clock(vmx_file: Path, utc_epoch: int) -> str:
+    """Configure VMware hardware BIOS RTC (rtc.startTime) and disable host time sync BEFORE boot.
+
+    Because the virtual motherboard boots directly at utc_epoch from tick 0, the guest OS
+    never executes Set-Date or logs Security 4616 / Kernel-General 1 clock-change events.
+    """
+    iso = datetime.fromtimestamp(int(utc_epoch), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if not vmx_file.is_file():
+        return iso
+    keys_to_set = {**VMX_TIME_SYNC_FALSE, "rtc.startTime": str(int(utc_epoch))}
+    lines = vmx_file.read_text(encoding="utf-8", errors="replace").splitlines()
+    kept = [
+        ln for ln in lines
+        if not any(ln.strip().startswith(f"{k} =") or ln.strip().startswith(f"{k}=") for k in keys_to_set)
+    ]
+    for k, v in keys_to_set.items():
+        kept.append(f'{k} = "{v}"')
+    vmx_file.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    return iso
+
+
+def _parse_utc_epoch(iso_utc: str) -> int:
+    dt = datetime.fromisoformat(iso_utc.replace("Z", "+00:00")).astimezone(UTC)
+    return int(dt.timestamp())
+
+
 def _vulhub_root(cfg: Config) -> Path:
     pt = cfg.tooling.get("purple_team", {}) if isinstance(cfg.tooling, dict) else {}
     raw = pt.get("vulhub_dir")
@@ -140,6 +177,7 @@ def load_purple_spec(cfg: Config, spec_path: str | Path) -> tuple[dict[str, Any]
             raise PlatformError(f"Target template {tgt['template']!r} has unsupported os_family={os_family!r}")
         tgt["_os_family"] = os_family
         tgt["_snapshot"] = tgt.get("snapshot") or entry.get("base_snapshot") or "clean-base"
+        tgt["boot_phase"] = tgt.get("boot_phase") or "start"
 
         if tgt.get("vulhub_path"):
             vh_dir = checked_path((vh_root / tgt["vulhub_path"]).resolve())
@@ -159,13 +197,36 @@ def load_purple_spec(cfg: Config, spec_path: str | Path) -> tuple[dict[str, Any]
         else:
             tgt["_setup_script_path"] = None
 
+        resolved_copies: list[dict[str, str]] = []
+        for entry_cp in tgt.get("host_file_copies") or []:
+            hp = _resolve_rel(entry_cp["host_path"], base_dir)
+            if not hp or not hp.is_file():
+                raise PlatformError(
+                    f"Target {alias!r} host_file_copies source not found: {entry_cp['host_path']!r}"
+                )
+            resolved_copies.append({"host_path": str(hp), "guest_path": str(entry_cp["guest_path"])})
+        tgt["_host_file_copies"] = resolved_copies
+
     pcap_cfg = raw.get("pcap_capture")
-    if pcap_cfg and pcap_cfg["node"] not in target_aliases:
-        raise PlatformError(f"pcap_capture.node={pcap_cfg['node']!r} must reference a target alias")
+    if pcap_cfg:
+        if pcap_cfg["node"] not in target_aliases:
+            raise PlatformError(f"pcap_capture.node={pcap_cfg['node']!r} must reference a target alias")
+        pcap_tgt = next(t for t in raw["targets"] if t["alias"] == pcap_cfg["node"])
+        if pcap_tgt["boot_phase"] != "start":
+            raise PlatformError(
+                f"pcap_capture.node={pcap_cfg['node']!r} must use boot_phase='start' to capture Phase A traffic"
+            )
 
     for step in raw.get("post_attack_steps") or []:
         if step["node"] not in target_aliases:
             raise PlatformError(f"post_attack_steps[{step['id']!r}] node={step['node']!r} must reference a target alias")
+        if step["adapter"] == "hook":
+            hk = step.get("hook") or {}
+            sp = _resolve_rel(hk.get("script_path"), base_dir)
+            if not sp or not sp.is_file():
+                raise PlatformError(
+                    f"post_attack_steps[{step['id']!r}] hook.script_path not found: {hk.get('script_path')!r}"
+                )
 
     if raw.get("playbook_template"):
         pb = _resolve_rel(raw["playbook_template"], base_dir)
@@ -184,6 +245,34 @@ def render_playbook(template_text: str, variables: dict[str, str]) -> str:
     for key, val in variables.items():
         rendered = rendered.replace(f"{{{{{key}}}}}", str(val))
     return rendered
+
+
+def _expand_step_placeholders(value: Any, variables: dict[str, str]) -> Any:
+    """Recursively expand {{KEY}} placeholders for runtime step arguments/env."""
+    if isinstance(value, str):
+        return render_playbook(value, variables)
+    if isinstance(value, list):
+        return [_expand_step_placeholders(v, variables) for v in value]
+    if isinstance(value, dict):
+        return {k: _expand_step_placeholders(v, variables) for k, v in value.items()}
+    return value
+
+
+def _redact_secrets(value: Any, secrets: list[str]) -> Any:
+    """Scrub runtime passwords from logged results before persisting provenance."""
+    active = [s for s in secrets if s and len(s) >= 3]
+    if not active:
+        return value
+    if isinstance(value, str):
+        out = value
+        for sec in active:
+            out = out.replace(sec, "<REDACTED>")
+        return out
+    if isinstance(value, list):
+        return [_redact_secrets(v, active) for v in value]
+    if isinstance(value, dict):
+        return {k: _redact_secrets(v, active) for k, v in value.items()}
+    return value
 
 
 def _provision_vulhub_on_linux_target(
@@ -298,6 +387,7 @@ def start_session(
                     "alias": t["alias"],
                     "template": t["template"],
                     "os_family": t["_os_family"],
+                    "boot_phase": t["boot_phase"],
                     "snapshot": t["_snapshot"],
                     "vulhub_path": t.get("vulhub_path"),
                     "service_port": t.get("service_port"),
@@ -335,19 +425,28 @@ def start_session(
     provision_meta: dict[str, Any] = {}
     pre_noise_meta: dict[str, Any] = {}
 
-    # 1. Clone and boot target VMs (headless) + Kali attacker (GUI if requested)
-    for tgt in spec["targets"]:
+    start_targets = [t for t in spec["targets"] if t["boot_phase"] == "start"]
+    deferred_targets = [t for t in spec["targets"] if t["boot_phase"] == "finalize"]
+    scenario_clock = spec.get("scenario_clock") or {}
+    rtc_base_epoch = _parse_utc_epoch(scenario_clock["start_utc"]) if scenario_clock.get("start_utc") else None
+    host_boot_epoch = time.time()
+
+    # 1. Clone and boot Phase-A target VMs (headless) + Kali attacker (GUI if requested)
+    for tgt in start_targets:
         alias = tgt["alias"]
         clone_name = f"purple-{safe_prefix}-{alias}"
         vmx_file = vm.clone(cfg, tgt["template"], clone_name, snapshot=tgt["_snapshot"])
+        rtc_iso = _apply_vmware_rtc_clock(vmx_file, rtc_base_epoch) if rtc_base_epoch is not None else None
         vm.vmrun(cfg, "start", vmx_file, "nogui", timeout=180)
         clones[alias] = {
             "role": "target",
+            "boot_phase": "start",
             "clone_name": clone_name,
             "vmx": str(vmx_file),
             "template": tgt["template"],
             "os_family": tgt["_os_family"],
             "user": target_creds[alias]["user"],
+            "rtc_start_utc": rtc_iso,
         }
 
     att_clone_name = f"purple-{safe_prefix}-{att['alias']}"
@@ -374,8 +473,8 @@ def start_session(
     topo_env = {topo._env_key(a): ip for a, ip in node_ips.items()}
     topo_env["DFIR_CASE_ID"] = case_id
 
-    # 3. Provision vulnerable targets (Vulhub + optional setup_script) and pre-incident noise
-    for tgt in spec["targets"]:
+    # 3. Provision Phase-A vulnerable targets (Vulhub + host_file_copies + setup_script) and pre-incident noise
+    for tgt in start_targets:
         alias = tgt["alias"]
         vmx_file = Path(clones[alias]["vmx"])
         c = target_creds[alias]
@@ -390,6 +489,17 @@ def start_session(
                 alias=alias,
                 service_port=tgt.get("service_port"),
             )
+        if tgt.get("_host_file_copies"):
+            copied_files: list[dict[str, str]] = []
+            for item_cp in tgt["_host_file_copies"]:
+                src_p = Path(item_cp["host_path"])
+                dst_p = item_cp["guest_path"]
+                vm.vmrun(
+                    cfg, "-gu", c["user"], "-gp", c["password"], "copyFileFromHostToGuest",
+                    vmx_file, src_p, dst_p, sensitive=True, timeout=300,
+                )
+                copied_files.append({"host_path": str(src_p), "guest_path": dst_p})
+            prov["host_file_copies"] = copied_files
         if tgt.get("_setup_script_path"):
             prov["setup_script"] = topo._run_guest_script_with_env(
                 cfg,
@@ -398,7 +508,8 @@ def start_session(
                 Path(tgt["_setup_script_path"]),
                 user=c["user"],
                 password=c["password"],
-                env_vars=topo_env,
+                env_vars={},
+                guest_dir_tag=r"C:\CorpOps\Deploy" if tgt["_os_family"] == "windows" else "corp_deploy",
                 timeout=300,
             )
         provision_meta[alias] = prov
@@ -448,13 +559,17 @@ def start_session(
         "KALI_IP": node_ips[att["alias"]],
         "KALI_USER": att_cred["user"],
     }
-    for tgt in spec["targets"]:
+    for tgt in start_targets:
         up = re.sub(r"[^A-Za-z0-9]+", "_", tgt["alias"].upper())
         pb_vars[f"TARGET_{up}_IP"] = node_ips[tgt["alias"]]
         pb_vars[f"TARGET_{up}_PORT"] = str(tgt.get("service_port") or "")
-        if len(spec["targets"]) == 1:
+        if len(start_targets) == 1:
             pb_vars["TARGET_IP"] = node_ips[tgt["alias"]]
             pb_vars["TARGET_PORT"] = str(tgt.get("service_port") or "")
+    for tgt in deferred_targets:
+        up = re.sub(r"[^A-Za-z0-9]+", "_", tgt["alias"].upper())
+        pb_vars[f"TARGET_{up}_IP"] = "(Phase B finalize 시 자동 할당)"
+        pb_vars[f"TARGET_{up}_PORT"] = str(tgt.get("service_port") or "")
 
     if spec.get("_playbook_template_path"):
         template_text = Path(spec["_playbook_template_path"]).read_text(encoding="utf-8-sig")
@@ -496,8 +611,11 @@ def start_session(
         "case_id": case_id,
         "spec_path": str(resolved_spec),
         "started_utc": started_utc,
+        "rtc_base_epoch": rtc_base_epoch,
+        "host_boot_epoch": host_boot_epoch,
         "node_ips": node_ips,
         "clones": clones,
+        "deferred_targets": [t["alias"] for t in deferred_targets],
         "provision_meta": provision_meta,
         "pre_noise_meta": pre_noise_meta,
         "pcap_handle": pcap_handle,
@@ -531,6 +649,10 @@ def finalize_session(
 
     clones = state["clones"]
     node_ips = state["node_ips"]
+    provision_meta = dict(state.get("provision_meta") or {})
+    pre_noise_meta = dict(state.get("pre_noise_meta") or {})
+    scenario_clock = spec.get("scenario_clock") or {}
+    safe_prefix = re.sub(r"[^A-Za-z0-9_-]+", "", case_id.lower())[:16] or "purple"
     stage_dir = child(cfg.location("hot", "staging"), case_id)
     stage_dir.mkdir(parents=True, exist_ok=True)
     topo_env = {topo._env_key(a): ip for a, ip in node_ips.items()}
@@ -542,14 +664,122 @@ def finalize_session(
         tu, tp = creds.resolve_credentials(cfg, tgt["template"], user=tgt.get("user"))
         target_creds[alias] = {"user": tu, "password": tp}
 
+    secret_values = [c["password"] for c in target_creds.values() if c.get("password")]
     post_step_logs: list[dict[str, Any]] = []
     post_noise_meta: dict[str, Any] = {}
     artifacts: list[dict[str, Any]] = []
     golden_vms: list[dict[str, Any]] = []
     destroyed_early: set[str] = set()
+    ingest_summary = {"index": spec["splunk_index"], "sources": []} if ingest_splunk else None
+    prefix = re.sub(r"[^a-z0-9]+", "", case_id.lower()) or "purple"
+    archive_msgs: list[str] = []
 
     try:
-        # 1. Automated follow-up actions (additional attacks / persistence / C2) if configured
+        # 0. Destroy attacker VM (Kali) FIRST to reclaim 4 GB RAM + Hot SSD before deferred lateral-movement targets boot
+        if destroy_work_vms:
+            for alias, info in list(clones.items()):
+                if info.get("role") == "attacker":
+                    try:
+                        vm_dir = cfg.location("hot", "active_vms") / info["clone_name"]
+                        if vm_dir.exists():
+                            vm.destroy(cfg, info["clone_name"])
+                            destroyed_early.add(info["clone_name"])
+                    except PlatformError:
+                        pass
+
+        # 0b. Boot & provision any deferred (`boot_phase: finalize`) targets (e.g. internal server for Lateral Movement)
+        deferred_targets = [t for t in spec["targets"] if t["boot_phase"] == "finalize"]
+        rtc_base_epoch = state.get("rtc_base_epoch")
+        host_boot_epoch = state.get("host_boot_epoch")
+        for tgt in deferred_targets:
+            alias = tgt["alias"]
+            clone_name = f"purple-{safe_prefix}-{alias}"
+            vmx_file = vm.clone(cfg, tgt["template"], clone_name, snapshot=tgt["_snapshot"])
+            rtc_iso = None
+            if rtc_base_epoch is not None and host_boot_epoch is not None:
+                synced_epoch = int(rtc_base_epoch + max(0.0, time.time() - float(host_boot_epoch)))
+                rtc_iso = _apply_vmware_rtc_clock(vmx_file, synced_epoch)
+            vm.vmrun(cfg, "start", vmx_file, "nogui", timeout=180)
+            c = target_creds[alias]
+            clones[alias] = {
+                "role": "target",
+                "boot_phase": "finalize",
+                "clone_name": clone_name,
+                "vmx": str(vmx_file),
+                "template": tgt["template"],
+                "os_family": tgt["_os_family"],
+                "user": c["user"],
+                "rtc_start_utc": rtc_iso,
+            }
+            lp.wait_for_guest_rpc(cfg, vmx_file, user=c["user"], password=c["password"], timeout_s=420)
+            ip = topo._discover_guest_ip(cfg, vmx_file, timeout_s=120)
+            node_ips[alias] = ip
+            topo_env[topo._env_key(alias)] = ip
+
+            prov: dict[str, Any] = {}
+            if rtc_iso:
+                prov["rtc_start_utc"] = rtc_iso
+            if tgt.get("_vulhub_dir"):
+                prov["vulhub"] = _provision_vulhub_on_linux_target(
+                    cfg,
+                    vmx_file=vmx_file,
+                    user=c["user"],
+                    password=c["password"],
+                    vulhub_dir=Path(tgt["_vulhub_dir"]),
+                    alias=alias,
+                    service_port=tgt.get("service_port"),
+                )
+            if tgt.get("_host_file_copies"):
+                copied_files: list[dict[str, str]] = []
+                for item_cp in tgt["_host_file_copies"]:
+                    src_p = Path(item_cp["host_path"])
+                    dst_p = item_cp["guest_path"]
+                    vm.vmrun(
+                        cfg, "-gu", c["user"], "-gp", c["password"], "copyFileFromHostToGuest",
+                        vmx_file, src_p, dst_p, sensitive=True, timeout=300,
+                    )
+                    copied_files.append({"host_path": str(src_p), "guest_path": dst_p})
+                prov["host_file_copies"] = copied_files
+            if tgt.get("_setup_script_path"):
+                prov["setup_script"] = topo._run_guest_script_with_env(
+                    cfg,
+                    vmx_file,
+                    tgt["_os_family"],
+                    Path(tgt["_setup_script_path"]),
+                    user=c["user"],
+                    password=c["password"],
+                    env_vars={},
+                    guest_dir_tag="CorpDeploy",
+                    timeout=300,
+                )
+            if tgt.get("pre_noise_profile"):
+                plan = ng.build_noise_plan(
+                    tgt["pre_noise_profile"],
+                    seed=105,
+                    rounds=2,
+                    user=c["user"],
+                    web_url=(f"http://127.0.0.1:{tgt['service_port']}/" if tgt.get("service_port") else None),
+                )
+                pre_noise_meta[alias] = ng.run_noise(
+                    cfg,
+                    plan,
+                    vmx=vmx_file,
+                    user=c["user"],
+                    password=c["password"],
+                )
+            provision_meta[alias] = prov
+
+        # Build runtime placeholder map (in-memory only; passwords are never written to provenance)
+        runtime_vars: dict[str, str] = {"CASE_ID": case_id, "SPLUNK_INDEX": spec["splunk_index"]}
+        for alias, ip in node_ips.items():
+            up = re.sub(r"[^A-Za-z0-9]+", "_", alias.upper())
+            runtime_vars[f"NODE_{up}_IP"] = ip
+            runtime_vars[f"TARGET_{up}_IP"] = ip
+            if alias in target_creds:
+                runtime_vars[f"TARGET_{up}_USER"] = target_creds[alias]["user"]
+                runtime_vars[f"TARGET_{up}_PASSWORD"] = target_creds[alias]["password"]
+
+        # 1. Automated follow-up actions (post-exploitation & real Lateral Movement across live targets)
         if not skip_post_steps:
             for step in spec.get("post_attack_steps") or []:
                 alias = step["node"]
@@ -558,12 +788,13 @@ def finalize_session(
                 c = target_creds[alias]
                 adapter = step["adapter"]
                 if adapter == "atomic":
+                    expanded_tests = _expand_step_placeholders(step.get("atomic_tests") or [], runtime_vars)
                     res = s2.run_atomic_adapter(
                         cfg,
                         case_id=f"{case_id}_{step['id']}",
                         vmx=vmx_file,
                         os_family=tgt["_os_family"],
-                        atomic_tests=step.get("atomic_tests") or [],
+                        atomic_tests=expanded_tests,
                         user=c["user"],
                         password=c["password"],
                         plan_id=f"{case_id.lower()}-{step['id']}",
@@ -582,47 +813,54 @@ def finalize_session(
                 else:
                     hk = step.get("hook") or {}
                     script_p = _resolve_rel(hk["script_path"], Path(state["spec_path"]).parent)
-                    merged_env = {**topo_env, **{str(k): str(v) for k, v in (hk.get("env") or {}).items()}}
-                    res = s2.run_hook_adapter(
-                        cfg,
-                        case_id=f"{case_id}_{step['id']}",
-                        vmx=vmx_file,
-                        os_family=tgt["_os_family"],
-                        script_path=script_p,
-                        location=hk.get("location", "guest"),
-                        user=c["user"],
-                        password=c["password"],
-                        env_vars=merged_env,
+                    raw_env = {str(k): str(v) for k, v in (hk.get("env") or {}).items()}
+                    expanded_env = _expand_step_placeholders(raw_env, runtime_vars)
+                    hook_target = str(hk.get("target") or hk.get("location") or "guest").lower()
+                    hook_args = tuple(
+                        str(a) for a in _expand_step_placeholders(list(hk.get("args") or ()), runtime_vars)
                     )
-                post_step_logs.append({"id": step["id"], "node": alias, "adapter": adapter, "result": res})
+                    hook_timeout = int(hk.get("timeout_seconds", 300))
+                    guest_tag = str(hk.get("guest_dir_tag") or "MSCache")
+                    if hook_target == "guest":
+                        res = topo._run_guest_script_with_env(
+                            cfg,
+                            vmx_file,
+                            tgt["_os_family"],
+                            script_p,
+                            user=c["user"],
+                            password=c["password"],
+                            env_vars=expanded_env,
+                            extra_args=hook_args,
+                            guest_dir_tag=guest_tag,
+                            timeout=hook_timeout,
+                        )
+                    else:
+                        res = s2.run_hook_adapter(
+                            cfg,
+                            case_id=f"{case_id}_{step['id']}",
+                            vmx=vmx_file,
+                            os_family=tgt["_os_family"],
+                            script_path=script_p,
+                            target="host",
+                            args=hook_args,
+                            user=c["user"],
+                            password=c["password"],
+                            timeout_seconds=hook_timeout,
+                        )
+                post_step_logs.append({
+                    "id": step["id"],
+                    "node": alias,
+                    "adapter": adapter,
+                    "result": _redact_secrets(res, secret_values),
+                })
                 delay_after = int(step.get("delay_after_seconds") or 0)
                 if delay_after > 0:
                     time.sleep(delay_after)
 
-        # 2. Inject post-incident normal business noise so user attack blends into realistic noise
-        for tgt in spec["targets"]:
-            alias = tgt["alias"]
-            if tgt.get("post_noise_profile"):
-                c = target_creds[alias]
-                plan = ng.build_noise_plan(
-                    tgt["post_noise_profile"],
-                    seed=202,
-                    rounds=2,
-                    user=c["user"],
-                    web_url=(f"http://127.0.0.1:{tgt['service_port']}/" if tgt.get("service_port") else None),
-                )
-                post_noise_meta[alias] = ng.run_noise(
-                    cfg,
-                    plan,
-                    vmx=Path(clones[alias]["vmx"]),
-                    user=c["user"],
-                    password=c["password"],
-                )
-
         if settle_seconds > 0:
             time.sleep(settle_seconds)
 
-        # 3. Stop and download live PCAP capturing operator's real attack traffic
+        # 2. Stop & download live PCAP BEFORE any post_noise_utc clock advance (avoids ETW/PCAP skew)
         if state.get("pcap_handle") and spec.get("pcap_capture"):
             pcap_cfg = spec["pcap_capture"]
             cap_alias = pcap_cfg["node"]
@@ -641,29 +879,49 @@ def finalize_session(
             pcap_art["host"] = cap_alias
             artifacts.append(pcap_art)
 
-        # Free attacker VM RAM and Hot disk space before heavy victim RAM/triage acquisition
-        if destroy_work_vms:
-            for alias, info in list(clones.items()):
-                if info.get("role") == "attacker":
-                    try:
-                        vm_dir = cfg.location("hot", "active_vms") / info["clone_name"]
-                        if vm_dir.exists():
-                            vm.destroy(cfg, info["clone_name"])
-                            destroyed_early.add(info["clone_name"])
-                    except PlatformError:
-                        pass
+        # 3. Inject post-incident normal business noise (without changing guest OS clock)
+        for tgt in spec["targets"]:
+            alias = tgt["alias"]
+            c = target_creds[alias]
+            vmx_file = Path(clones[alias]["vmx"])
+            if tgt.get("post_noise_profile"):
+                plan = ng.build_noise_plan(
+                    tgt["post_noise_profile"],
+                    seed=202,
+                    rounds=2,
+                    user=c["user"],
+                    web_url=(f"http://127.0.0.1:{tgt['service_port']}/" if tgt.get("service_port") else None),
+                )
+                post_noise_meta[alias] = ng.run_noise(
+                    cfg,
+                    plan,
+                    vmx=vmx_file,
+                    user=c["user"],
+                    password=c["password"],
+                )
 
-        # 4. RFC 3227 acquisition per target VM (RAM -> isolation snapshot -> triage/logs -> Golden VM)
-        extra_log_inputs: list[tuple[Path, str, str]] = []
-        triage_archives: list[tuple[Path, str, str]] = []
+        # Remove session state files BEFORE sequential archival so hashes.json contains only real evidence
+        state_file.unlink(missing_ok=True)
+        guide_file = stage_dir / "operator_guide.md"
+        guide_file.unlink(missing_ok=True)
+
+        # 4. Sequential per-host RFC 3227 acquisition -> Splunk ingest -> Warm archive flush -> Hot VM cleanup
+        multi_target = len(spec["targets"]) > 1
         for tgt in spec["targets"]:
             alias = tgt["alias"]
             info = clones[alias]
             vmx_file = Path(info["vmx"])
             c = target_creds[alias]
             os_fam = tgt["_os_family"]
+            stage_dir.mkdir(parents=True, exist_ok=True)
+            host_triage_archives: list[tuple[Path, str, str]] = []
+            host_extra_logs: list[tuple[Path, str, str]] = []
 
             if tgt.get("capture_memory", True):
+                try:
+                    vm.vmrun(cfg, "deleteSnapshot", vmx_file, "pre-incident-baseline", timeout=420, accepted=(0, 1))
+                except PlatformError:
+                    pass
                 mem_art = acquire.memory(cfg, str(vmx_file), case_id, os_fam, verify_vol3=False)
                 mem_path = Path(mem_art["filename"])
                 renamed_mem = stage_dir / f"{case_id}_{tgt['golden_vm_name']}{mem_path.suffix}"
@@ -703,9 +961,8 @@ def finalize_session(
                     triage_art["id"] = f"{case_id.lower()}-{alias}-triage"
                     triage_art["host"] = alias
                     artifacts.append(triage_art)
-                    triage_archives.append((Path(triage_art["filename"]), os_fam, tgt["golden_vm_name"]))
+                    host_triage_archives.append((Path(triage_art["filename"]), os_fam, tgt["golden_vm_name"]))
 
-                # Also capture docker container logs for Vulhub targets automatically!
                 if tgt.get("vulhub_path") and os_fam == "linux":
                     guest_dlog = f"/tmp/{alias}_vulhub_docker.log"
                     guest_dump_sh = f"/tmp/vh_logs_{alias}.sh"
@@ -744,7 +1001,7 @@ def finalize_session(
                             "host": alias,
                             **fp,
                         })
-                        extra_log_inputs.append((host_dlog, "apache", tgt["golden_vm_name"]))
+                        host_extra_logs.append((host_dlog, "apache", tgt["golden_vm_name"]))
                     except PlatformError:
                         pass
 
@@ -763,7 +1020,7 @@ def finalize_session(
                         **fp,
                     })
                     if extra.get("sourcetype"):
-                        extra_log_inputs.append((host_extra, extra["sourcetype"], tgt["golden_vm_name"]))
+                        host_extra_logs.append((host_extra, extra["sourcetype"], tgt["golden_vm_name"]))
             finally:
                 vm.vmrun(cfg, "revertToSnapshot", vmx_file, "_dfir_pre_triage", timeout=420)
                 vm.vmrun(cfg, "deleteSnapshot", vmx_file, "_dfir_pre_triage", timeout=420, accepted=(0, 1))
@@ -780,51 +1037,55 @@ def finalize_session(
                 golden_info["template_id"] = tgt["golden_vm_name"]
                 golden_vms.append(golden_info)
 
-        # 5. Ingest collected logs into Splunk
-        ingest_summary = None
-        if ingest_splunk:
-            ingest_summary = {"index": spec["splunk_index"], "sources": []}
-            prefix = re.sub(r"[^a-z0-9]+", "", case_id.lower()) or "purple"
-            for triage_path, os_fam, host_label in triage_archives:
-                res = ingest_logs.ingest_to_splunk(
-                    cfg,
-                    triage_path,
-                    index=spec["splunk_index"],
-                    source_type="auto",
-                    sourcetype_prefix=prefix,
-                    host=host_label,
-                    create_index=True,
-                )
-                ingest_summary["sources"].append(res)
-            for log_path, stype, host_label in extra_log_inputs:
-                res = ingest_logs.ingest_to_splunk(
-                    cfg,
-                    log_path,
-                    index=spec["splunk_index"],
-                    source_type=stype if stype in ("auto", "evtx", "apache", "syslog", "auth", "jsonl") else "auto",
-                    sourcetype_prefix=prefix,
-                    host=host_label,
-                    create_index=True,
-                )
-                ingest_summary["sources"].append(res)
+            # Ingest this target's logs into Splunk before flushing Hot staging
+            if ingest_splunk and ingest_summary is not None:
+                for triage_path, _os_fam, host_label in host_triage_archives:
+                    res = ingest_logs.ingest_to_splunk(
+                        cfg,
+                        triage_path,
+                        index=spec["splunk_index"],
+                        source_type="auto",
+                        sourcetype_prefix=prefix,
+                        host=host_label,
+                        create_index=True,
+                    )
+                    ingest_summary["sources"].append(res)
+                for log_path, stype, host_label in host_extra_logs:
+                    res = ingest_logs.ingest_to_splunk(
+                        cfg,
+                        log_path,
+                        index=spec["splunk_index"],
+                        source_type=stype if stype in ("auto", "evtx", "apache", "syslog", "auth", "jsonl") else "auto",
+                        sourcetype_prefix=prefix,
+                        host=host_label,
+                        create_index=True,
+                    )
+                    ingest_summary["sources"].append(res)
+
+            # For multi-host topologies, flush this host's artifacts to Warm (D:) and destroy its Hot VM right away
+            if multi_target and archive and clean_hot and stage_dir.is_dir() and any(stage_dir.iterdir()):
+                archive_msgs.append(storage_sync.archive(cfg, case_id, clean=True, cold=False))
+            if destroy_work_vms:
+                try:
+                    vm_dir = cfg.location("hot", "active_vms") / info["clone_name"]
+                    if vm_dir.exists():
+                        vm.destroy(cfg, info["clone_name"])
+                        destroyed_early.add(info["clone_name"])
+                except PlatformError:
+                    pass
 
         ended_utc = _utc_now()
 
-        # Remove session state file BEFORE archiving staging directory so hashes.json contains only real evidence
-        state_file.unlink(missing_ok=True)
-        guide_file = stage_dir / "operator_guide.md"
-        guide_file.unlink(missing_ok=True)
-
-        # 6. Archive to Tier-2 Warm (+ optional Tier-3 Cold Google Drive sync)
-        archive_msg = None
+        # 5. Final Warm archive flush (single-target or remaining files) + optional Tier-3 Cold Google Drive sync
         cold_sync_summary = None
-        if archive and any(stage_dir.iterdir()):
-            archive_msg = storage_sync.archive(cfg, case_id, clean=clean_hot, cold=False)
-            if cold:
-                cold_sync_summary = {
-                    "evidence": storage_sync.sync_cold(cfg, scope="evidence", case=case_id),
-                    "golden": storage_sync.sync_cold(cfg, scope="golden", case=case_id) if golden_vms else {},
-                }
+        if archive and stage_dir.is_dir() and any(stage_dir.iterdir()):
+            archive_msgs.append(storage_sync.archive(cfg, case_id, clean=clean_hot, cold=False))
+        archive_msg = " | ".join(archive_msgs) if archive_msgs else None
+        if archive and cold:
+            cold_sync_summary = {
+                "evidence": storage_sync.sync_cold(cfg, scope="evidence", case=case_id, max_file_mb=500),
+                "golden": storage_sync.sync_cold(cfg, scope="golden", case=case_id, max_file_mb=500) if golden_vms else {},
+            }
 
         # 7. Append capture summary to permanent offensive-to-defensive study log
         study_log = _study_log_path(case_id)
