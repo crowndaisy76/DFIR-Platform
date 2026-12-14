@@ -18,6 +18,7 @@ mitre_attack:
   - "T1496"
 splunk_index: "case_ir_01"
 playbook_template: "attack_playbook.md"
+kali_playbook_template: "attack_playbook_kali.md"
 
 # Complete air-gapped Host-Only isolation (VMnet1: 192.168.213.0/24) blocks external NTP (w32time)
 # and Windows Update internet traffic so hardware BIOS rtc.startTime persists with zero Event 4616/52

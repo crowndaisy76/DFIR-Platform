@@ -249,6 +249,14 @@ def load_purple_spec(cfg: Config, spec_path: str | Path) -> tuple[dict[str, Any]
     else:
         raw["_playbook_template_path"] = None
 
+    if raw.get("kali_playbook_template"):
+        kpb = _resolve_rel(raw["kali_playbook_template"], base_dir)
+        if not kpb or not kpb.is_file():
+            raise PlatformError(f"kali_playbook_template not found: {raw['kali_playbook_template']!r}")
+        raw["_kali_playbook_template_path"] = str(kpb)
+    else:
+        raw["_kali_playbook_template_path"] = None
+
     return raw, resolved
 
 
@@ -606,6 +614,14 @@ def start_session(
     cap._atomic_write_text(study_log, rendered_playbook)
 
     kali_desktop_path = att.get("desktop_playbook_path") or "/home/kali/Desktop/ATTACK_PLAYBOOK.md"
+    kali_host_copy = host_guide_path
+    if spec.get("_kali_playbook_template_path"):
+        kali_text = render_playbook(
+            Path(spec["_kali_playbook_template_path"]).read_text(encoding="utf-8-sig"),
+            pb_vars,
+        )
+        kali_host_copy = stage_dir / "kali_operator_guide.md"
+        cap._atomic_write_text(kali_host_copy, kali_text)
     try:
         parent_dir = str(Path(kali_desktop_path).parent).replace("\\", "/")
         vm.vmrun(
@@ -614,10 +630,50 @@ def start_session(
         )
         vm.vmrun(
             cfg, "-gu", att_cred["user"], "-gp", att_cred["password"], "copyFileFromHostToGuest",
-            att_vmx, host_guide_path, kali_desktop_path, sensitive=True, timeout=60,
+            att_vmx, kali_host_copy, kali_desktop_path, sensitive=True, timeout=60,
         )
     except PlatformError:
         kali_desktop_path = None
+    finally:
+        if kali_host_copy != host_guide_path:
+            kali_host_copy.unlink(missing_ok=True)
+
+    # Ensure VMware Linux GUI attacker (Kali Xorg modesetting) uses SWcursor so mouse pointer is visible
+    if att["_os_family"] == "linux" and att.get("gui", True):
+        cursor_fix_sh = "\n".join([
+            "#!/usr/bin/env bash",
+            "set -e",
+            "PW=\"$1\"",
+            "printf '%s\\n' \"$PW\" | sudo -S -p '' /bin/bash -c 'mkdir -p /etc/X11/xorg.conf.d && cat > /etc/X11/xorg.conf.d/20-vmware-swcursor.conf <<\"EOF\"",
+            'Section "Device"',
+            '    Identifier "VMware Modesetting"',
+            '    Driver "modesetting"',
+            '    Option "SWcursor" "true"',
+            'EndSection',
+            "EOF'",
+            "printf '%s\\n' \"$PW\" | sudo -S -p '' systemctl restart lightdm 2>/dev/null || true",
+            "",
+        ])
+        with tempfile.TemporaryDirectory(prefix="dfir-kali-cur-") as tmp:
+            local_cur = Path(tmp) / "fix_swcursor.sh"
+            local_cur.write_text(cursor_fix_sh, encoding="utf-8", newline="\n")
+            try:
+                vm.vmrun(
+                    cfg, "-gu", att_cred["user"], "-gp", att_cred["password"], "copyFileFromHostToGuest",
+                    att_vmx, local_cur, "/tmp/fix_swcursor.sh", sensitive=True, timeout=60,
+                )
+                vm.vmrun(
+                    cfg, "-gu", att_cred["user"], "-gp", att_cred["password"], "runProgramInGuest",
+                    att_vmx, "/bin/bash", "/tmp/fix_swcursor.sh", att_cred["password"],
+                    sensitive=True, timeout=90, accepted=(0, 1),
+                )
+                vm.vmrun(
+                    cfg, "-gu", att_cred["user"], "-gp", att_cred["password"], "runProgramInGuest",
+                    att_vmx, "/bin/rm", "-f", "/tmp/fix_swcursor.sh",
+                    sensitive=True, timeout=30, accepted=(0, 1),
+                )
+            except PlatformError:
+                pass
 
     session_state = {
         "schema_version": 1,

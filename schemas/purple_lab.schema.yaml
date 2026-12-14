@@ -52,6 +52,9 @@ properties:
   playbook_template:
     type: string
     description: Relative path to Markdown operator study playbook template with {{...}} placeholders.
+  kali_playbook_template:
+    type: string
+    description: Optional ASCII/English playbook template copied onto the Kali Desktop (avoids missing CJK font boxes).
   network_mode:
     type: string
     enum: ["nat", "hostonly"]

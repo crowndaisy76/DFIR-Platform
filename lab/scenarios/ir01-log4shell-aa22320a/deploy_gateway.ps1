@@ -47,7 +47,7 @@ try {
 
 & schtasks.exe /Create /TN 'CorpGatewayHealthCheck' /TR "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$probeScript`"" /SC DAILY /ST 01:00 /RU SYSTEM /F | Out-Null
 
-# Launch CorpGatewayPortal (Apache Log4j 2.14.1) fully detached via WMI so caller returns immediately
+# Launch CorpGatewayPortal (Apache Log4j 2.14.1 on OpenJDK 8u181) fully detached via WMI
 $javaCmd = 'C:\CorpGateway\jdk8\bin\java.exe -Xms128m -Xmx512m -Dlog4j.configurationFile=C:/CorpGateway/conf/log4j2.xml -cp "C:\CorpGateway\app\CorpGatewayPortal.jar;C:\CorpGateway\lib\*" CorpGatewayPortal 8080'
 $wmiRes = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
     CommandLine = $javaCmd
