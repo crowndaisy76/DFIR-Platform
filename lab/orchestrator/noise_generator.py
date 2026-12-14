@@ -1105,7 +1105,7 @@ def run_noise(
                         d,
                         sensitive=True,
                         timeout=60,
-                        accepted=(0, 1),
+                        accepted=(0, 1, -1, 4294967295),
                     )
             vmrun(
                 cfg,

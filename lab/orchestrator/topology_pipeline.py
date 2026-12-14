@@ -233,11 +233,11 @@ def _run_guest_script_with_env(
             parent_dir = str(Path(*parts[:-1]))
             vm.vmrun(
                 cfg, "-gu", user, "-gp", password, "createDirectoryInGuest", vmx_file, parent_dir,
-                sensitive=True, timeout=60, accepted=(0, 1),
+                sensitive=True, timeout=60, accepted=(0, 1, -1, 4294967295),
             )
         vm.vmrun(
             cfg, "-gu", user, "-gp", password, "createDirectoryInGuest", vmx_file, guest_dir,
-            sensitive=True, timeout=60, accepted=(0, 1),
+            sensitive=True, timeout=60, accepted=(0, 1, -1, 4294967295),
         )
         try:
             vm.vmrun(

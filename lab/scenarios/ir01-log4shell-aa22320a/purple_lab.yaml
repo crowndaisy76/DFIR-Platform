@@ -23,7 +23,7 @@ playbook_template: "attack_playbook.md"
 # and Windows Update internet traffic so hardware BIOS rtc.startTime persists with zero Event 4616/52
 network_mode: "hostonly"
 scenario_clock:
-  start_utc: "2026-12-10T16:35:00Z"
+  start_utc: "2026-12-12T17:15:00Z"
 
 attacker:
   alias: "kali"

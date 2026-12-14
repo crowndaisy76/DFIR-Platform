@@ -43,8 +43,8 @@
      - `rtc.startTime = "<시나리오 UTC Unix Epoch>"`
    - 가상 머신은 부팅 틱 0부터 해당 시나리오 시각을 하드웨어 시계로 인식하므로 `Event ID 4616`과 `Kernel-General 1`이 **0건**입니다.
    - **외부 NTP 재동기화 원천 차단 (`network_mode: "hostonly"`)**: `VMnet8`(NAT)은 외부 인터넷으로 연결되어 Windows `w32time`이 부팅 직후 `time.windows.com`과 자동 동기화(`Event ID 52`)하며 현재 시각으로 되돌립니다. `scenario_clock`을 사용하는 케이스는 반드시 `network_mode: "hostonly"`(`VMnet1` `192.168.213.0/24` 완전 에어갭 격리)로 부팅해 외부 NTP·Windows Update 트래픽을 네트워크 계층에서 차단합니다.
-3. **`$MFT` 타임라인 모순 금지**:
-   - `scenario_clock.start_utc`는 반드시 해당 Base VM의 OS 설치일(예: `winserver2022-base` 설치일 `2026-12-06`) **이후**의 날짜여야 합니다. 설치일 이전 시각으로 설정하면 시스템 파일(`C:\Windows\System32\*`)이 사건보다 미래에 생성된 타임라인 모순이 발생합니다.
+3. **`$MFT` 타임라인 모순 및 Windows 커널 시계 하한 보호 금지**:
+   - `scenario_clock.start_utc`는 반드시 해당 Base VM 스냅샷의 **최종 종료 시각**(예: `winserver2022-base` `@clean-monitored` 종료 시각 `2026-12-12T07:45Z`) **이후**의 날짜여야 합니다. 설치일 또는 스냅샷 종료 시각 이전으로 설정하면 시스템 파일이 미래에 생성되는 `$MFT` 모순이 발생하거나 Windows 커널이 스냅샷 종료 시각으로 시계를 강제 보정합니다.
 4. **다중 호스트 및 PCAP 시계 정합성 유지**:
    - Phase B(`finalize`)에서 지연 기동(`boot_phase: "finalize"`)되는 2차 피해 호스트(예: `srv-int01`)는 부팅 전 `rtc_base_epoch + (현재 호스트 시각 - Phase A 시작 호스트 시각)`으로 `rtc.startTime`을 계산해 적용합니다.
    - `pktmon` ETW 커널 패킷 캡처 실행 도중에는 게스트 시계를 임의로 점프시키지 않아 PCAP 타임스탬프와 양쪽 호스트 EVTX 간 Clock Skew를 0초 수준으로 유지합니다.
