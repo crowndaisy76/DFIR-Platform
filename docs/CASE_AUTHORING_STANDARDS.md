@@ -42,6 +42,7 @@
      - `time.synchronize.continue / restore / resume.disk / shrink / tools.startup / tools.enable = "FALSE"`
      - `rtc.startTime = "<시나리오 UTC Unix Epoch>"`
    - 가상 머신은 부팅 틱 0부터 해당 시나리오 시각을 하드웨어 시계로 인식하므로 `Event ID 4616`과 `Kernel-General 1`이 **0건**입니다.
+   - **외부 NTP 재동기화 원천 차단 (`network_mode: "hostonly"`)**: `VMnet8`(NAT)은 외부 인터넷으로 연결되어 Windows `w32time`이 부팅 직후 `time.windows.com`과 자동 동기화(`Event ID 52`)하며 현재 시각으로 되돌립니다. `scenario_clock`을 사용하는 케이스는 반드시 `network_mode: "hostonly"`(`VMnet1` `192.168.213.0/24` 완전 에어갭 격리)로 부팅해 외부 NTP·Windows Update 트래픽을 네트워크 계층에서 차단합니다.
 3. **`$MFT` 타임라인 모순 금지**:
    - `scenario_clock.start_utc`는 반드시 해당 Base VM의 OS 설치일(예: `winserver2022-base` 설치일 `2026-12-06`) **이후**의 날짜여야 합니다. 설치일 이전 시각으로 설정하면 시스템 파일(`C:\Windows\System32\*`)이 사건보다 미래에 생성된 타임라인 모순이 발생합니다.
 4. **다중 호스트 및 PCAP 시계 정합성 유지**:

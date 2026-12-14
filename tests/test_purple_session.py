@@ -304,6 +304,7 @@ def test_purple_session_staged_lateral_movement_rtc_and_redaction(
             "mitre_attack": ["T1190", "T1021.001"],
             "splunk_index": "case_purple_lm",
             "playbook_template": "attack_playbook.md",
+            "network_mode": "hostonly",
             "scenario_clock": {"start_utc": "2026-12-10T16:35:00Z"},
             "attacker": {"alias": "kali", "template": "kali-rolling-base", "gui": True},
             "targets": [
@@ -419,6 +420,7 @@ def test_purple_session_staged_lateral_movement_rtc_and_redaction(
     edge_vmx_text = vmx_by_name["purple-purple-lm-web01"].read_text(encoding="utf-8")
     assert 'rtc.startTime = "' in edge_vmx_text
     assert 'tools.syncTime = "FALSE"' in edge_vmx_text
+    assert 'ethernet0.connectionType = "hostonly"' in edge_vmx_text
 
     res = ps.finalize_session(
         purple_cfg,

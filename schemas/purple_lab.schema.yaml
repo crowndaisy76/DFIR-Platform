@@ -52,6 +52,13 @@ properties:
   playbook_template:
     type: string
     description: Relative path to Markdown operator study playbook template with {{...}} placeholders.
+  network_mode:
+    type: string
+    enum: ["nat", "hostonly"]
+    default: "nat"
+    description: >
+      Optional VMware NIC mode override applied to clones before boot. Use 'hostonly' (VMnet1)
+      with scenario_clock to block external NTP (w32time) and Windows Update internet traffic.
   scenario_clock:
     type: object
     additionalProperties: false

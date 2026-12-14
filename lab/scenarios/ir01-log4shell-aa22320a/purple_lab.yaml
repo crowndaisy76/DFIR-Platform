@@ -19,8 +19,9 @@ mitre_attack:
 splunk_index: "case_ir_01"
 playbook_template: "attack_playbook.md"
 
-# Hardware BIOS RTC start time (2026-12-10 16:35:00Z = 2026-12-11 01:35 KST)
-# Applied to VMware .vmx before cold boot so zero Event ID 4616 clock-change traces exist
+# Complete air-gapped Host-Only isolation (VMnet1: 192.168.213.0/24) blocks external NTP (w32time)
+# and Windows Update internet traffic so hardware BIOS rtc.startTime persists with zero Event 4616/52
+network_mode: "hostonly"
 scenario_clock:
   start_utc: "2026-12-10T16:35:00Z"
 
@@ -83,8 +84,8 @@ targets:
 
 pcap_capture:
   node: "srv-edge01"
-  filename: "IR01_vmnet8_capture.pcap"
-  subnet: "10.10.10.0/24"
+  filename: "IR01_vmnet1_capture.pcap"
+  subnet: "192.168.213.0/24"
 
 # Post-exploitation telemetry chain mapped 1:1 to CISA & FBI Joint CSA AA22-320A (Table 1)
 post_attack_steps:

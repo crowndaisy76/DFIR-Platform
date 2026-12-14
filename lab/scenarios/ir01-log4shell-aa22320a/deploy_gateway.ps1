@@ -47,18 +47,16 @@ try {
 
 & schtasks.exe /Create /TN 'CorpGatewayHealthCheck' /TR "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$probeScript`"" /SC DAILY /ST 01:00 /RU SYSTEM /F | Out-Null
 
-# Launch CorpGatewayPortal (Apache Log4j 2.14.1) on port 8080
-$javaExe = Join-Path $installDir 'jdk8\bin\java.exe'
-$javaArgs = @(
-    '-Xms128m',
-    '-Xmx512m',
-    '-Dlog4j.configurationFile=C:/CorpGateway/conf/log4j2.xml',
-    '-cp',
-    'C:\CorpGateway\app\CorpGatewayPortal.jar;C:\CorpGateway\lib\*',
-    'CorpGatewayPortal',
-    '8080'
-)
-$proc = Start-Process -FilePath $javaExe -ArgumentList $javaArgs -WorkingDirectory $installDir -WindowStyle Hidden -PassThru
+# Launch CorpGatewayPortal (Apache Log4j 2.14.1) fully detached via WMI so caller returns immediately
+$javaCmd = 'C:\CorpGateway\jdk8\bin\java.exe -Xms128m -Xmx512m -Dlog4j.configurationFile=C:/CorpGateway/conf/log4j2.xml -cp "C:\CorpGateway\app\CorpGatewayPortal.jar;C:\CorpGateway\lib\*" CorpGatewayPortal 8080'
+$wmiRes = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+    CommandLine = $javaCmd
+    CurrentDirectory = $installDir
+}
+if ($wmiRes.ReturnValue -ne 0) {
+    throw "Failed to launch CorpGatewayPortal via Win32_Process.Create (ReturnValue=$($wmiRes.ReturnValue))"
+}
+$javaPid = $wmiRes.ProcessId
 
 $ready = $false
 for ($i = 0; $i -lt 30; $i++) {
@@ -80,4 +78,4 @@ Invoke-WebRequest -Uri 'http://127.0.0.1:8080/portal/login' -UseBasicParsing -Ti
 Invoke-WebRequest -Uri 'http://127.0.0.1:8080/api/v1/status?node=srv-edge01' -UseBasicParsing -TimeoutSec 5 -Headers @{ 'User-Agent' = 'CorpOps-HealthProbe/1.2' } | Out-Null
 & powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $probeScript
 
-Write-Output "CorpGatewayPortal ready (PID=$($proc.Id), Port=8080)"
+Write-Output "CorpGatewayPortal ready (PID=$javaPid, Port=8080)"

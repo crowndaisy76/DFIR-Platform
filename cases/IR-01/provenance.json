@@ -4,7 +4,7 @@
   "public_cves": [
     "CVE-2021-44228"
   ],
-  "summary": "IR-01은 공식 CVE 및 Apache 벤더 보안 권고(CVE-2021-44228), 공식 공개 보안 프레임워크 출처(Metasploit Framework 및 Red Canary Atomic Red Team), 그리고 단일 공인 침해사고 분석 보고서 1건(CISA & FBI Joint CSA AA22-320A)에 기록된 전체 공격 체인(초기 침투 → 지속성·정찰 → 내부 Windows 서버 RDP 측면 이동 → 터널 구성·리소스 점유)을 1:1로 매핑해 격리된 VMnet8 2대 Windows Server 2022 호스트(srv-edge01 → srv-int01)에서 실제 실행·채증한 사건입니다.",
+  "summary": "IR-01은 공식 CVE 및 Apache 벤더 보안 권고(CVE-2021-44228), 공식 공개 보안 프레임워크 출처(Metasploit Framework 및 Red Canary Atomic Red Team), 그리고 단일 공인 침해사고 분석 보고서 1건(CISA & FBI Joint CSA AA22-320A)에 기록된 전체 공격 체인(초기 침투 → 지속성·정찰 → 내부 Windows 서버 RDP 측면 이동 → 터널 구성·리소스 점유)을 1:1로 매핑해 완전 에어갭 격리된 VMnet1 2대 Windows Server 2022 호스트(srv-edge01 → srv-int01)에서 실제 실행·채증한 사건입니다.",
   "cves": [
     {
       "id": "CVE-2021-44228",
@@ -84,7 +84,7 @@
         "미패치 Windows 기반 Java 경계 서버의 CVE-2021-44228 취약점 악용",
         "T1190",
         "srv-edge01(Windows Server 2022)에서 Apache Log4j2 2.14.1 기반 CorpGatewayPortal(:8080) 실제 구동 및 Kali 검증 트래픽 수신",
-        "IR01_vmnet8_capture.pcap, IR01_srv-edge01_gateway.log, IR01_srv-edge01_access.log, Sysmon EC=1/3"
+        "IR01_vmnet1_capture.pcap, IR01_srv-edge01_gateway.log, IR01_srv-edge01_access.log, Sysmon EC=1/3"
       ],
       [
         "Act 2. 지속성 확보",
@@ -105,7 +105,7 @@
         "경계 서버에서 내부 Windows 호스트로 RDP 원격 서비스 측면 이동",
         "T1021.001",
         "Phase B에서 srv-int01(Windows Server 2022) 기동 후 공식 Atomic T1021.001 #1로 srv-edge01 → srv-int01:3389 실제 RDP 연결 수행",
-        "IR01_vmnet8_capture.pcap(TCP 3389), srv-edge01 RDPClient 1024/1102·Sysmon EC=3·Terminal Server Client MRU, srv-int01 Security 4624(LogonType=10)·RemoteConnectionManager 1149·LocalSessionManager 21/24"
+        "IR01_vmnet1_capture.pcap(TCP 3389), srv-edge01 RDPClient 1024/1102·Sysmon 3·Terminal Server Client MRU, srv-int01 Security 4624(LogonType=10)·RemoteConnectionManager 1149·LocalSessionManager 21/24"
       ],
       [
         "Act 5. 내부 서버 정찰·지속성·상주 워크로드",
@@ -135,7 +135,7 @@
       [
         "경계 취약 서비스",
         "인터넷에 노출된 미패치 Windows 기반 VMware Horizon 서버 (Log4j2 2.14.1 내장)",
-        "VMware VMnet8(10.10.10.0/24) 격리망의 Windows Server 2022(srv-edge01)에서 공식 Apache Log4j2 2.14.1 기반 CorpGatewayPortal(:8080) 구동"
+        "VMware VMnet1(192.168.213.0/24) Host-Only 완전 격리망의 Windows Server 2022(srv-edge01)에서 공식 Apache Log4j2 2.14.1 기반 CorpGatewayPortal(:8080) 구동"
       ],
       [
         "측면 이동 대상",

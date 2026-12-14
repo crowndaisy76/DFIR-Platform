@@ -108,6 +108,19 @@ def _apply_vmware_rtc_clock(vmx_file: Path, utc_epoch: int) -> str:
     return iso
 
 
+def _apply_vmware_network_mode(vmx_file: Path, mode: str | None) -> None:
+    """Override VMware ethernet0.connectionType ('nat' or 'hostonly') on a clone before boot."""
+    if not mode or mode not in ("nat", "hostonly") or not vmx_file.is_file():
+        return
+    lines = vmx_file.read_text(encoding="utf-8", errors="replace").splitlines()
+    kept = [
+        ln for ln in lines
+        if not ln.strip().startswith("ethernet0.connectionType")
+    ]
+    kept.append(f'ethernet0.connectionType = "{mode}"')
+    vmx_file.write_text("\n".join(kept) + "\n", encoding="utf-8")
+
+
 def _parse_utc_epoch(iso_utc: str) -> int:
     dt = datetime.fromisoformat(iso_utc.replace("Z", "+00:00")).astimezone(UTC)
     return int(dt.timestamp())
@@ -428,6 +441,7 @@ def start_session(
     start_targets = [t for t in spec["targets"] if t["boot_phase"] == "start"]
     deferred_targets = [t for t in spec["targets"] if t["boot_phase"] == "finalize"]
     scenario_clock = spec.get("scenario_clock") or {}
+    network_mode = spec.get("network_mode")
     rtc_base_epoch = _parse_utc_epoch(scenario_clock["start_utc"]) if scenario_clock.get("start_utc") else None
     host_boot_epoch = time.time()
 
@@ -436,6 +450,7 @@ def start_session(
         alias = tgt["alias"]
         clone_name = f"purple-{safe_prefix}-{alias}"
         vmx_file = vm.clone(cfg, tgt["template"], clone_name, snapshot=tgt["_snapshot"])
+        _apply_vmware_network_mode(vmx_file, network_mode)
         rtc_iso = _apply_vmware_rtc_clock(vmx_file, rtc_base_epoch) if rtc_base_epoch is not None else None
         vm.vmrun(cfg, "start", vmx_file, "nogui", timeout=180)
         clones[alias] = {
@@ -451,6 +466,7 @@ def start_session(
 
     att_clone_name = f"purple-{safe_prefix}-{att['alias']}"
     att_vmx = vm.clone(cfg, att["template"], att_clone_name, snapshot=att["_snapshot"])
+    _apply_vmware_network_mode(att_vmx, network_mode)
     vm.vmrun(cfg, "start", att_vmx, "gui" if att.get("gui", True) else "nogui", timeout=180)
     clones[att["alias"]] = {
         "role": "attacker",
@@ -510,7 +526,7 @@ def start_session(
                 password=c["password"],
                 env_vars={},
                 guest_dir_tag=r"C:\CorpOps\Deploy" if tgt["_os_family"] == "windows" else "corp_deploy",
-                timeout=300,
+                timeout=600,
             )
         provision_meta[alias] = prov
 
@@ -689,12 +705,14 @@ def finalize_session(
 
         # 0b. Boot & provision any deferred (`boot_phase: finalize`) targets (e.g. internal server for Lateral Movement)
         deferred_targets = [t for t in spec["targets"] if t["boot_phase"] == "finalize"]
+        network_mode = spec.get("network_mode")
         rtc_base_epoch = state.get("rtc_base_epoch")
         host_boot_epoch = state.get("host_boot_epoch")
         for tgt in deferred_targets:
             alias = tgt["alias"]
             clone_name = f"purple-{safe_prefix}-{alias}"
             vmx_file = vm.clone(cfg, tgt["template"], clone_name, snapshot=tgt["_snapshot"])
+            _apply_vmware_network_mode(vmx_file, network_mode)
             rtc_iso = None
             if rtc_base_epoch is not None and host_boot_epoch is not None:
                 synced_epoch = int(rtc_base_epoch + max(0.0, time.time() - float(host_boot_epoch)))
